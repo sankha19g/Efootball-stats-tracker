@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect, useRef } from 'react';
-import { PLAYSTYLES, PLAYER_SKILLS, SPECIAL_SKILLS } from '../constants';
+import { PLAYSTYLES, PLAYER_SKILLS, SPECIAL_SKILLS, normalizeSkillName, getCanonicalSkillName, isSpecialSkill, cleanPlayerSkills } from '../constants';
 import { ChartSpline, Image, Calendar, Cake, ImageUp, Star, Pencil, Search, ArrowUpDown, SlidersHorizontal, Sparkles } from 'lucide-react';
 
 const PlayerThumbnail = ({ player, settings }) => {
@@ -1346,8 +1346,9 @@ const FeaturedInput = ({ value, onUpdate }) => {
 
 const AdditionalSkillsInput = ({ player, onUpdate }) => {
     const rawSkills = player.additionalSkills || player.AdditionalSkills || [];
-    const currentSkills = Array.isArray(rawSkills) ? rawSkills.filter(Boolean) : [];
     const coreSkills = Array.isArray(player.skills || player.Skills) ? (player.skills || player.Skills).filter(Boolean) : [];
+    const cleaned = cleanPlayerSkills(coreSkills, rawSkills);
+    const currentSkills = cleaned.additionalSkills;
 
     const [isOpen, setIsOpen] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
@@ -1363,8 +1364,14 @@ const AdditionalSkillsInput = ({ player, onUpdate }) => {
         return () => document.removeEventListener('mousedown', handleClickOutside);
     }, []);
 
+    const coreNormSet = new Set(cleaned.skills.map(normalizeSkillName));
+    const currentNormSet = new Set(currentSkills.map(normalizeSkillName));
+
     const handleAddSkill = (skillName) => {
-        const updated = [...currentSkills, skillName];
+        const canonical = getCanonicalSkillName(skillName);
+        const norm = normalizeSkillName(canonical);
+        if (coreNormSet.has(norm) || currentNormSet.has(norm)) return;
+        const updated = [...currentSkills, canonical];
         onUpdate(updated);
         setIsOpen(false);
         setSearchQuery('');
@@ -1376,16 +1383,16 @@ const AdditionalSkillsInput = ({ player, onUpdate }) => {
     };
 
     const availableSkills = PLAYER_SKILLS.filter(
-        (skill) => !coreSkills.includes(skill) && !currentSkills.includes(skill)
+        (skill) => !coreNormSet.has(normalizeSkillName(skill)) && !currentNormSet.has(normalizeSkillName(skill))
     ).filter(
-        (skill) => !searchQuery || skill.toLowerCase().includes(searchQuery.toLowerCase())
+        (skill) => !searchQuery || skill.toLowerCase().includes(searchQuery.toLowerCase()) || normalizeSkillName(skill).includes(normalizeSkillName(searchQuery))
     );
 
     return (
         <div className="flex items-center gap-2 flex-wrap relative" ref={dropdownRef}>
             {currentSkills.map((skill, index) => {
-                const displayClean = skill.replace('⚡', '').trim();
-                const isSpecial = SPECIAL_SKILLS.includes(displayClean) || skill.includes('⚡');
+                const displayClean = getCanonicalSkillName(skill);
+                const isSpecial = isSpecialSkill(displayClean);
                 return (
                     <div
                         key={index}

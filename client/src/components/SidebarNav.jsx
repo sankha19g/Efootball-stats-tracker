@@ -17,7 +17,8 @@ import {
     GitCompare,
     Shuffle,
     Wrench,
-    Puzzle
+    Puzzle,
+    RefreshCw
 } from 'lucide-react';
 
 const SidebarNav = ({
@@ -65,6 +66,12 @@ const SidebarNav = ({
             icon: Zap,
             onClick: () => { setView('quick-stats'); },
             view: 'quick-stats'
+        },
+        {
+            label: 'Update all players scrappings',
+            icon: RefreshCw,
+            onClick: () => { setView('update-scrappings'); setIsOpen(false); },
+            view: 'update-scrappings'
         },
         {
             label: 'Add player from db',

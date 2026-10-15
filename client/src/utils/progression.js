@@ -1,0 +1,279 @@
+// Client-side Konami / PESDB Progression Engine
+
+export const POSITION_LIST = ['GK', 'CB', 'LB', 'RB', 'DMF', 'CMF', 'LMF', 'RMF', 'AMF', 'LWF', 'RWF', 'SS', 'CF'];
+
+export const POSITION_MAP = {
+    'GK': 0, 'CB': 1, 'LB': 2, 'RB': 3, 'DMF': 4,
+    'CMF': 5, 'LMF': 6, 'RMF': 7, 'AMF': 8, 'LWF': 9,
+    'RWF': 10, 'SS': 11, 'CF': 12
+};
+
+export const POSITION_WEIGHTS = {
+    height: [186, 136, 49, 49, 61, 37, 12, 12, 37, 49, 49, 62, 99],
+    offensive_awareness: [0, 14, 61, 61, 61, 98, 98, 98, 171, 159, 159, 173, 210],
+    ball_control: [13, 27, 86, 86, 122, 171, 171, 171, 196, 159, 159, 210, 123],
+    dribbling: [0, 14, 61, 61, 37, 98, 122, 110, 122, 159, 159, 123, 62],
+    tight_possession: [0, 0, 37, 37, 24, 49, 61, 73, 73, 86, 86, 86, 37],
+    low_pass: [27, 41, 61, 61, 122, 208, 135, 135, 196, 73, 73, 99, 37],
+    lofted_pass: [40, 68, 147, 147, 122, 159, 196, 196, 159, 98, 98, 74, 12],
+    finishing: [0, 27, 24, 24, 37, 73, 86, 86, 184, 159, 159, 284, 358],
+    heading: [0, 55, 24, 24, 61, 24, 12, 12, 24, 24, 24, 25, 62],
+    set_piece_taking: [0, 14, 24, 24, 12, 12, 24, 24, 12, 12, 12, 12, 12],
+    curl: [0, 14, 24, 24, 12, 12, 24, 24, 12, 12, 12, 12, 12],
+    speed: [13, 136, 220, 220, 61, 61, 196, 196, 98, 220, 220, 86, 99],
+    acceleration: [40, 150, 184, 184, 61, 86, 159, 159, 86, 159, 159, 99, 123],
+    kicking_power: [53, 27, 24, 24, 49, 73, 24, 24, 73, 61, 61, 99, 123],
+    jumping: [133, 109, 37, 37, 37, 12, 12, 12, 12, 24, 24, 37, 62],
+    physical_contact: [80, 204, 98, 98, 122, 49, 24, 24, 24, 37, 37, 37, 86],
+    balance: [0, 0, 24, 24, 12, 24, 61, 61, 24, 73, 73, 74, 86],
+    stamina: [0, 68, 196, 196, 196, 196, 147, 147, 86, 49, 49, 49, 37],
+    defensive_awareness: [13, 286, 147, 147, 220, 86, 49, 49, 24, 12, 12, 0, 0],
+    tackling: [0, 191, 86, 86, 122, 86, 24, 24, 24, 12, 12, 12, 12],
+    aggression: [0, 82, 37, 37, 98, 37, 12, 12, 12, 12, 12, 12, 12],
+    defensive_engagement: [0, 14, 24, 24, 24, 24, 24, 24, 24, 24, 24, 12, 12],
+    gk_awareness: [279, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    gk_catching: [226, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    gk_parrying: [173, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    gk_reflexes: [173, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    gk_reach: [226, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+};
+
+export const DEFAULT_CATEGORIES = {
+    shooting: {
+        label: 'Shooting',
+        iconKey: 'shooting',
+        stats: { finishing: 1, set_piece_taking: 1, curl: 1 }
+    },
+    passing: {
+        label: 'Passing',
+        iconKey: 'passing',
+        stats: { low_pass: 1, lofted_pass: 1 }
+    },
+    dribbling: {
+        label: 'Dribbling',
+        iconKey: 'dribbling',
+        stats: { ball_control: 1, dribbling: 1, tight_possession: 1 }
+    },
+    dexterity: {
+        label: 'Dexterity',
+        iconKey: 'dexterity',
+        stats: { offensive_awareness: 1, acceleration: 1, balance: 1 }
+    },
+    lower_body_strength: {
+        label: 'Lower Body Strength',
+        iconKey: 'lowerBody',
+        stats: { speed: 1, kicking_power: 1, stamina: 1 }
+    },
+    aerial_strength: {
+        label: 'Aerial Strength',
+        iconKey: 'aerial',
+        stats: { heading: 1, jumping: 1, physical_contact: 1 }
+    },
+    defending: {
+        label: 'Defending',
+        iconKey: 'defending',
+        stats: { defensive_awareness: 1, tackling: 1, aggression: 1, defensive_engagement: 1 }
+    },
+    gk_1: {
+        label: 'GK 1',
+        iconKey: 'gk1',
+        stats: { gk_awareness: 1, jumping: 1 }
+    },
+    gk_2: {
+        label: 'GK 2',
+        iconKey: 'gk2',
+        stats: { gk_catching: 1, physical_contact: 1 }
+    },
+    gk_3: {
+        label: 'GK 3',
+        iconKey: 'gk3',
+        stats: { gk_parrying: 1, gk_reflexes: 1, gk_reach: 1 }
+    }
+};
+
+export const STAT_GROUPS = {
+    attacking: {
+        label: 'ATTACKING',
+        stats: [
+            { key: 'offensive_awareness', label: 'Attacking Awareness' },
+            { key: 'ball_control', label: 'Ball Control' },
+            { key: 'dribbling', label: 'Dribbling' },
+            { key: 'tight_possession', label: 'Tight Possession' },
+            { key: 'low_pass', label: 'Low Pass' },
+            { key: 'lofted_pass', label: 'Lofted Pass' },
+            { key: 'finishing', label: 'Finishing' },
+            { key: 'heading', label: 'Heading' },
+            { key: 'set_piece_taking', label: 'Set Piece Taking' },
+            { key: 'curl', label: 'Curl' }
+        ]
+    },
+    defending: {
+        label: 'DEFENDING',
+        stats: [
+            { key: 'defensive_awareness', label: 'Defensive Awareness' },
+            { key: 'defensive_engagement', label: 'Defensive Engagement' },
+            { key: 'tackling', label: 'Tackling' },
+            { key: 'aggression', label: 'Aggression' },
+            { key: 'gk_awareness', label: 'GK Awareness' },
+            { key: 'gk_catching', label: 'GK Catching' },
+            { key: 'gk_parrying', label: 'GK Parrying' },
+            { key: 'gk_reflexes', label: 'GK Reflexes' },
+            { key: 'gk_reach', label: 'GK Reach' }
+        ]
+    },
+    athleticism: {
+        label: 'ATHLETICISM',
+        stats: [
+            { key: 'speed', label: 'Speed' },
+            { key: 'acceleration', label: 'Acceleration' },
+            { key: 'kicking_power', label: 'Kicking Power' },
+            { key: 'jumping', label: 'Jumping' },
+            { key: 'physical_contact', label: 'Physical Contact' },
+            { key: 'balance', label: 'Balance' },
+            { key: 'stamina', label: 'Stamina' }
+        ]
+    }
+};
+
+export function allocationCost(value) {
+    value = Math.max(0, Math.floor(value));
+    const completeGroups = Math.floor(value / 4);
+    const remainder = value % 4;
+    return (completeGroups + 1) * (2 * completeGroups + remainder);
+}
+
+export function nextAllocationCost(value) {
+    return Math.floor(Math.max(0, value) / 4) + 1;
+}
+
+export function calculateRawOverall(stats, height, weakFootAccuracy = 2, positionIndex = 12) {
+    let total = (Number(height || 175) - 136) * (POSITION_WEIGHTS.height[positionIndex] || 0);
+    Object.keys(POSITION_WEIGHTS).forEach(stat => {
+        if (stat === 'height') return;
+        const statVal = Number(stats?.[stat] || 40);
+        const weight = POSITION_WEIGHTS[stat][positionIndex] || 0;
+        total += (statVal - 25) * weight;
+    });
+    const weakFootRating = Math.floor(59 * Number(weakFootAccuracy || 2) / 3 + 40);
+    total += (weakFootRating - 25) * 4 + 500;
+    return total / 1000;
+}
+
+export function calculateOverallRating(stats, height, weakFootAccuracy = 2, positionIndex = 12) {
+    const raw = calculateRawOverall(stats, height, weakFootAccuracy, positionIndex);
+    return Math.floor(raw + 0.5);
+}
+
+export function applyManagerBoost(stats, proficiency = 88) {
+    const boosted = { ...stats };
+    const thresholds = proficiency >= 88 ? [40, 57, 85] : [40, 60, 85];
+    Object.keys(boosted).forEach(key => {
+        const val = Number(boosted[key] || 0);
+        const increase = thresholds.reduce((acc, th) => acc + (val >= th ? 1 : 0), 0);
+        boosted[key] = Math.min(99, val + increase);
+    });
+    return boosted;
+}
+
+export function optimizeAllocations(player, availablePoints, positionIndex) {
+    const catDefs = player.categories || DEFAULT_CATEGORIES;
+    const catKeys = Object.keys(catDefs).filter(k => positionIndex === 0 || !k.startsWith('gk_'));
+    const allocs = {};
+    catKeys.forEach(k => allocs[k] = 0);
+
+    const totalUsed = (al) => catKeys.reduce((tot, k) => tot + allocationCost(al[k] || 0), 0);
+
+    const getStats = (al) => {
+        const res = { ...player.baseStats };
+        catKeys.forEach(k => {
+            const amt = al[k] || 0;
+            Object.keys(catDefs[k].stats || {}).forEach(st => {
+                res[st] = Math.min(99, (res[st] || 0) + amt);
+            });
+        });
+        return res;
+    };
+
+    while (totalUsed(allocs) < availablePoints) {
+        const currentStats = getStats(allocs);
+        const currentRawOvr = calculateRawOverall(currentStats, player.height, player.weakFootAccuracy, positionIndex);
+        const currentUsed = totalUsed(allocs);
+        let bestKey = null;
+        let bestGain = -1;
+
+        catKeys.forEach(k => {
+            const cost = nextAllocationCost(allocs[k]);
+            if (currentUsed + cost > availablePoints) return;
+            const testAl = { ...allocs, [k]: allocs[k] + 1 };
+            const testStats = getStats(testAl);
+            const testRawOvr = calculateRawOverall(testStats, player.height, player.weakFootAccuracy, positionIndex);
+            const gain = (testRawOvr - currentRawOvr) / cost;
+            if (gain > bestGain) {
+                bestGain = gain;
+                bestKey = k;
+            }
+        });
+
+        if (!bestKey) break;
+        allocs[bestKey]++;
+    }
+
+    return allocs;
+}
+
+export function getAttributeTier(val) {
+    const num = Number(val) || 0;
+    if (num >= 90) {
+        return {
+            textColor: 'text-[#00f0ff]',
+            bgColor: 'bg-[#00f0ff]',
+            hex: '#00f0ff'
+        };
+    }
+    if (num >= 80) {
+        return {
+            textColor: 'text-[#00ff00]',
+            bgColor: 'bg-[#00ff00]',
+            hex: '#00ff00'
+        };
+    }
+    if (num >= 70) {
+        return {
+            textColor: 'text-[#ffd000]',
+            bgColor: 'bg-[#ffd000]',
+            hex: '#ffd000'
+        };
+    }
+    return {
+        textColor: 'text-[#ff001e]',
+        bgColor: 'bg-[#ff001e]',
+        hex: '#ff001e'
+    };
+}
+
+export function getPlayerModelTier(val) {
+    const num = Number(val) || 0;
+    if (num >= 8) {
+        return {
+            textColor: 'text-[#00ff00]',
+            bgColor: 'bg-[#00ff00]',
+            hex: '#00ff00'
+        };
+    }
+    if (num >= 5) {
+        return {
+            textColor: 'text-[#ffd000]',
+            bgColor: 'bg-[#ffd000]',
+            hex: '#ffd000'
+        };
+    }
+    return {
+        textColor: 'text-[#ff001e]',
+        bgColor: 'bg-[#ff001e]',
+        hex: '#ff001e'
+    };
+}
+
+export function getStatColorClass(val) {
+    return getAttributeTier(val).textColor;
+}

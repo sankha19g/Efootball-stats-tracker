@@ -10,7 +10,7 @@ export const DualPlaystyles = ({
     className = '',
     onPlaystyleClick = null
 }) => {
-    const [selectedPlaystyle, setSelectedPlaystyle] = useState(null); // { name, type }
+    const [showPopup, setShowPopup] = useState(false);
 
     const offensiveStyle = customOffensive || getOffensivePlaystyle(player);
     const defensiveStyle = customDefensive || getDefensivePlaystyle(player);
@@ -20,7 +20,7 @@ export const DualPlaystyles = ({
         if (onPlaystyleClick) {
             onPlaystyleClick(name, type);
         } else {
-            setSelectedPlaystyle({ name, type });
+            setShowPopup(true);
         }
     };
 
@@ -33,7 +33,7 @@ export const DualPlaystyles = ({
                         type="button"
                         onClick={(e) => handleItemClick(offensiveStyle, 'offensive', e)}
                         className="group/style flex items-center gap-1.5 text-left bg-transparent border-0 p-0 cursor-pointer hover:opacity-90 transition-all focus:outline-none"
-                        title="Click to view Offensive Playstyle details"
+                        title="Click to view playstyle details"
                     >
                         <span className="w-3.5 h-3.5 rounded-[3px] bg-[#ff2a5f]/15 border border-[#ff2a5f] flex items-center justify-center text-[#ff2a5f] shrink-0 text-[8px] font-black">
                             ▲
@@ -48,7 +48,7 @@ export const DualPlaystyles = ({
                         type="button"
                         onClick={(e) => handleItemClick(defensiveStyle, 'defensive', e)}
                         className="group/style flex items-center gap-1.5 text-left bg-transparent border-0 p-0 cursor-pointer hover:opacity-90 transition-all focus:outline-none"
-                        title="Click to view Defensive Playstyle details"
+                        title="Click to view playstyle details"
                     >
                         <span className="w-3.5 h-3.5 rounded-[3px] bg-[#00e5ff]/15 border border-[#00e5ff] flex items-center justify-center text-[#00e5ff] shrink-0 text-[8px] font-black">
                             ▼
@@ -59,11 +59,12 @@ export const DualPlaystyles = ({
                     </button>
                 </div>
 
-                {selectedPlaystyle && (
+                {showPopup && (
                     <PlaystylePopup
-                        playstyleName={selectedPlaystyle.name}
-                        type={selectedPlaystyle.type}
-                        onClose={() => setSelectedPlaystyle(null)}
+                        player={player}
+                        offensivePlaystyle={offensiveStyle}
+                        defensivePlaystyle={defensiveStyle}
+                        onClose={() => setShowPopup(false)}
                     />
                 )}
             </>
@@ -114,11 +115,12 @@ export const DualPlaystyles = ({
                 </button>
             </div>
 
-            {selectedPlaystyle && (
+            {showPopup && (
                 <PlaystylePopup
-                    playstyleName={selectedPlaystyle.name}
-                    type={selectedPlaystyle.type}
-                    onClose={() => setSelectedPlaystyle(null)}
+                    player={player}
+                    offensivePlaystyle={offensiveStyle}
+                    defensivePlaystyle={defensiveStyle}
+                    onClose={() => setShowPopup(false)}
                 />
             )}
         </>

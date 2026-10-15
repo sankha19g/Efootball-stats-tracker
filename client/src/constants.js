@@ -71,3 +71,78 @@ export const PLAYER_SKILLS = [
 ];
 
 export const ALL_SKILLS = [...SPECIAL_SKILLS, ...PLAYER_SKILLS];
+
+export const getSkillRawName = (skill) => {
+    if (!skill) return '';
+    if (typeof skill === 'object') {
+        return skill.name || skill.label || '';
+    }
+    return String(skill);
+};
+
+export const normalizeSkillName = (s) => {
+    const raw = getSkillRawName(s);
+    if (!raw) return '';
+    return raw
+        .replace(/⚡/g, '')
+        .replace(/[-_]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .toLowerCase();
+};
+
+export const isSkillEqual = (skillA, skillB) => {
+    const normA = normalizeSkillName(skillA);
+    const normB = normalizeSkillName(skillB);
+    return Boolean(normA && normB && normA === normB);
+};
+
+export const getCanonicalSkillName = (skill) => {
+    const raw = getSkillRawName(skill).replace(/⚡/g, '').trim();
+    if (!raw) return '';
+    const norm = normalizeSkillName(raw);
+    const found = ALL_SKILLS.find(canonical => normalizeSkillName(canonical) === norm);
+    return found || raw;
+};
+
+export const isSpecialSkill = (skill) => {
+    if (!skill) return false;
+    const raw = getSkillRawName(skill);
+    if (raw.includes('⚡')) return true;
+    const norm = normalizeSkillName(raw);
+    return SPECIAL_SKILLS.some(sp => normalizeSkillName(sp) === norm);
+};
+
+export const dedupeSkills = (skillsList, canonicalize = true) => {
+    if (!Array.isArray(skillsList)) return [];
+    const seen = new Set();
+    const result = [];
+    for (const item of skillsList) {
+        if (!item) continue;
+        const norm = normalizeSkillName(item);
+        if (!norm || seen.has(norm)) continue;
+        seen.add(norm);
+        result.push(canonicalize ? getCanonicalSkillName(item) : (typeof item === 'object' ? getSkillRawName(item) : item));
+    }
+    return result;
+};
+
+export const cleanPlayerSkills = (rawSkills, rawAdditionalSkills) => {
+    const cleanCore = dedupeSkills(rawSkills || []);
+    const coreNormSet = new Set(cleanCore.map(normalizeSkillName));
+    
+    const cleanAdd = [];
+    const seenAdd = new Set();
+    const addList = Array.isArray(rawAdditionalSkills) ? rawAdditionalSkills : [];
+    for (const item of addList) {
+        if (!item) continue;
+        const norm = normalizeSkillName(item);
+        if (!norm || coreNormSet.has(norm) || seenAdd.has(norm)) continue;
+        seenAdd.add(norm);
+        cleanAdd.push(getCanonicalSkillName(item));
+    }
+    return {
+        skills: cleanCore,
+        additionalSkills: cleanAdd
+    };
+};

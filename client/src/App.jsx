@@ -20,7 +20,7 @@ import {
 import { getApps, addApp, deleteApp } from './services/miscService';
 import { getSquads, saveSquad, deleteSquad } from './services/squadService';
 import { searchTeams, searchLeagues, normalizeString } from './services/footballApi';
-import { PLAYSTYLES, ALL_SKILLS, PLAYER_SKILLS, SPECIAL_SKILLS } from './constants';
+import { PLAYSTYLES, ALL_SKILLS, PLAYER_SKILLS, SPECIAL_SKILLS, normalizeSkillName, isSpecialSkill } from './constants';
 
 // Lazy Load Heavy Components
 const Leaderboard = lazy(() => import('./pages/Leaderboard'));
@@ -45,6 +45,7 @@ const ComparePlayers = lazy(() => import('./pages/ComparePlayers'));
 const RandomChooser = lazy(() => import('./pages/RandomChooser'));
 const BuildsPage = lazy(() => import('./pages/BuildsPage'));
 const ExtensionsPage = lazy(() => import('./pages/ExtensionsPage'));
+const UpdateScrappings = lazy(() => import('./pages/UpdateScrappings'));
 
 const parseEfDate = (dateStr) => {
   if (!dateStr) return null;
@@ -3723,8 +3724,9 @@ function App() {
                         const matchesCountry = !lbFilters.country || normalizeString(p.nationality).includes(normalizeString(lbFilters.country));
                         const matchesSkill = !lbFilters.skill ||
                           (lbFilters.skill === 'Any Special Skill'
-                            ? ((p.skills && p.skills.some(s => SPECIAL_SKILLS.includes(s))) || (p.additionalSkills && p.additionalSkills.some(s => SPECIAL_SKILLS.includes(s))))
-                            : ((p.skills && p.skills.includes(lbFilters.skill)) || (p.additionalSkills && p.additionalSkills.includes(lbFilters.skill))));
+                            ? ((p.skills && p.skills.some(s => isSpecialSkill(s))) || (p.additionalSkills && p.additionalSkills.some(s => isSpecialSkill(s))))
+                            : ((p.skills && p.skills.some(s => normalizeSkillName(s) === normalizeSkillName(lbFilters.skill))) || 
+                               (p.additionalSkills && p.additionalSkills.some(s => normalizeSkillName(s) === normalizeSkillName(lbFilters.skill)))));
                         const matchesType = lbFilters.cardTypes.length === 0 || lbFilters.cardTypes.includes(p.cardType);
                         const matchesStyle = lbFilters.playstyles.length === 0 || lbFilters.playstyles.includes(p.playstyle);
                         const targetMinGames = lbFilters.isCustomMinGames ? (parseInt(lbFilters.customMinGamesVal, 10) || 0) : lbFilters.minGames;
@@ -3868,6 +3870,18 @@ function App() {
                   <ExtensionsPage
                     user={user}
                     showAlert={showAlert}
+                  />
+                )}
+
+                {view === 'update-scrappings' && (
+                  <UpdateScrappings
+                    players={players}
+                    setPlayers={setPlayers}
+                    user={user}
+                    showAlert={showAlert}
+                    showConfirm={showConfirm}
+                    onBack={() => setView('list')}
+                    settings={settings}
                   />
                 )}
               </>

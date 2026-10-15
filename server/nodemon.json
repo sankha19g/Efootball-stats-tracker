@@ -1,0 +1,17 @@
+{
+  "watch": [
+    "server.js",
+    "routes/",
+    "middleware/",
+    "utils/"
+  ],
+  "ignore": [
+    "data/*",
+    "data/",
+    "logs/*",
+    "*.json",
+    "node_modules/",
+    "../client/*"
+  ],
+  "ext": "js,mjs"
+}

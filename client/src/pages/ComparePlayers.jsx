@@ -1,7 +1,7 @@
 import { useState, useMemo, useEffect } from 'react';
 import PlayerCard from '../components/PlayerCard';
 import { Search, X, GitCompare, Shield, Activity, Zap, Star, Plus, User, Info } from 'lucide-react';
-import { getOffensivePlaystyle, getDefensivePlaystyle } from '../constants';
+import { getOffensivePlaystyle, getDefensivePlaystyle, dedupeSkills } from '../constants';
 import { DualPlaystyles } from '../components/DualPlaystyles';
 
 const ComparePlayers = ({ players, onPlayerClick, settings, initialSelectedIds, onIdsChange }) => {
@@ -122,10 +122,10 @@ const ComparePlayers = ({ players, onPlayerClick, settings, initialSelectedIds, 
             weakFootAccuracy: cleanStat(p['Weak Foot Accuracy'] ?? p.weakFootAccuracy ?? p.WFAccuracy),
             form: cleanStat(p['Form'] ?? p.conditioning ?? p['Player Form'] ?? p.Condition),
             injuryResistance: cleanStat(p['Injury Resistance'] ?? p.injuryResistance ?? p.InjuryRes),
-            skills: Array.isArray(p.skills || p.Skills) ? (p.skills || p.Skills) : [],
-            additionalSkills: Array.isArray(p.additionalSkills || p.AdditionalSkills)
+            skills: dedupeSkills(Array.isArray(p.skills || p.Skills) ? (p.skills || p.Skills) : []),
+            additionalSkills: dedupeSkills(Array.isArray(p.additionalSkills || p.AdditionalSkills)
                 ? (p.additionalSkills || p.AdditionalSkills).filter(Boolean)
-                : []
+                : [])
         };
     };
 

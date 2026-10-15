@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { PLAYSTYLES, OFFENSIVE_PLAYSTYLES, DEFENSIVE_PLAYSTYLES, getOffensivePlaystyle, getDefensivePlaystyle, TOP_LEAGUES, SPECIAL_SKILLS, PLAYER_SKILLS, ALL_SKILLS } from '../constants';
+import { PLAYSTYLES, OFFENSIVE_PLAYSTYLES, DEFENSIVE_PLAYSTYLES, getOffensivePlaystyle, getDefensivePlaystyle, TOP_LEAGUES, SPECIAL_SKILLS, PLAYER_SKILLS, ALL_SKILLS, normalizeSkillName, getCanonicalSkillName, isSpecialSkill, dedupeSkills, cleanPlayerSkills } from '../constants';
 import { searchLeagues, searchTeams, searchCountries, getFlagUrl } from '../services/footballApi';
 import SavedProgressionsModal from './SavedProgressionsModal';
 import { saveAutoMergeRules } from '../services/playerService';
@@ -8,6 +8,7 @@ import { BadgeEditModal, BadgeAddRuleModal, AutocompleteInput } from './BadgeMod
 import { ChartSpline, Settings } from 'lucide-react';
 import { DualPlaystyles } from './DualPlaystyles';
 import { PlaystylePopup } from './PlaystylePopup';
+import { PlayerProgressionTab } from './PlayerProgressionTab';
 
 const parseEfDate = (dateStr) => {
     if (!dateStr) return null;
@@ -62,6 +63,8 @@ const PlayerDetailsModal = ({ player, players = [], onClose, onUpdate, onSelectP
         strongFoot: player.strongFoot || player.Foot || 'Right',
         secondaryPosition: Array.isArray(player.secondaryPosition) ? player.secondaryPosition.join(', ') : (player.secondaryPosition || ''),
         additionalPositions: Array.isArray(player.additionalPositions) ? player.additionalPositions.join(', ') : (player.additionalPositions || ''),
+        fullFamiliarity: player.fullFamiliarity || [],
+        partialFamiliarity: player.partialFamiliarity || [],
         // Technical normalization using exact JSON keys
         'Weak Foot Usage': player['Weak Foot Usage'] ?? player.weakFootUsage ?? player.WFUsage ?? '',
         'Weak Foot Accuracy': player['Weak Foot Accuracy'] ?? player.weakFootAccuracy ?? player.WFAccuracy ?? '',
@@ -78,11 +81,17 @@ const PlayerDetailsModal = ({ player, players = [], onClose, onUpdate, onSelectP
     const [modalPage, setModalPage] = useState(initialModalPage); // 0: Overview, 1: Comparison, 2: Skills, 3: Builds, 4: Versions
     const [versions, setVersions] = useState([]);
     const [loadingVersions, setLoadingVersions] = useState(false);
-    const [skills, setSkills] = useState(player.skills || player.Skills || []);
-    const [additionalSkills, setAdditionalSkills] = useState(() => {
-        const arr = (player.additionalSkills || player.AdditionalSkills || []).filter(Boolean);
-        return [...arr, ...Array(5 - arr.length).fill('')];
+    const [skills, setSkills] = useState(() => {
+        const cleaned = cleanPlayerSkills(player.skills || player.Skills || [], player.additionalSkills || player.AdditionalSkills || []);
+        return cleaned.skills;
     });
+    const [additionalSkills, setAdditionalSkills] = useState(() => {
+        const cleaned = cleanPlayerSkills(player.skills || player.Skills || [], player.additionalSkills || player.AdditionalSkills || []);
+        const arr = cleaned.additionalSkills;
+        return [...arr, ...Array(Math.max(0, 5 - arr.length)).fill('')].slice(0, 5);
+    });
+    const coreSkillNormSet = useMemo(() => new Set(skills.map(normalizeSkillName)), [skills]);
+    const additionalSkillNormSet = useMemo(() => new Set(additionalSkills.filter(Boolean).map(normalizeSkillName)), [additionalSkills]);
     const [activeAdditionalSlot, setActiveAdditionalSlot] = useState(null);
     const [toasts, setToasts] = useState([]);
 
@@ -305,12 +314,6 @@ const PlayerDetailsModal = ({ player, players = [], onClose, onUpdate, onSelectP
         }
     }, [modalPage, formData.name, player.name, player.Name, player.id, player.pesdb_id, player._id, players]);
 
-    useEffect(() => {
-        if (modalPage === 2) {
-            setModalPage(0);
-            setShowSkillsPopup(true);
-        }
-    }, [modalPage]);
 
 
 
@@ -328,6 +331,8 @@ const PlayerDetailsModal = ({ player, players = [], onClose, onUpdate, onSelectP
             strongFoot: player.strongFoot || player.Foot || 'Right',
             secondaryPosition: Array.isArray(player.secondaryPosition) ? player.secondaryPosition.join(', ') : (player.secondaryPosition || ''),
             additionalPositions: Array.isArray(player.additionalPositions) ? player.additionalPositions.join(', ') : (player.additionalPositions || ''),
+            fullFamiliarity: player.fullFamiliarity || [],
+            partialFamiliarity: player.partialFamiliarity || [],
             // Technical normalization
             'Weak Foot Usage': player['Weak Foot Usage'] ?? player.weakFootUsage ?? player.WFUsage ?? '',
             'Weak Foot Accuracy': player['Weak Foot Accuracy'] ?? player.weakFootAccuracy ?? player.WFAccuracy ?? '',
@@ -337,9 +342,10 @@ const PlayerDetailsModal = ({ player, players = [], onClose, onUpdate, onSelectP
             'Date Added': player['Date Added'] ?? player.DateAdded ?? null
         };
         setFormData(normalizedData);
-        setSkills(player.skills || player.Skills || []);
-        const paddedAddSkills = (player.additionalSkills || player.AdditionalSkills || []).filter(Boolean);
-        setAdditionalSkills([...paddedAddSkills, ...Array(5 - paddedAddSkills.length).fill('')]);
+        const cleaned = cleanPlayerSkills(player.skills || player.Skills || [], player.additionalSkills || player.AdditionalSkills || []);
+        setSkills(cleaned.skills);
+        const arr = cleaned.additionalSkills;
+        setAdditionalSkills([...arr, ...Array(Math.max(0, 5 - arr.length)).fill('')].slice(0, 5));
         setIsAwardsExpanded(false);
     }, [player]);
 
@@ -610,40 +616,68 @@ const PlayerDetailsModal = ({ player, players = [], onClose, onUpdate, onSelectP
         });
     };
 
-    const handleTogglePosition = (pos) => {
+    const displaySecondaryPositions = useMemo(() => {
         const mainPos = (formData.position || player.position || '').trim().toUpperCase();
-        if (pos === mainPos) return;
-
-        const parsePositionsList = (fieldValue) => {
+        const parseList = (fieldValue) => {
             if (!fieldValue) return [];
             if (Array.isArray(fieldValue)) {
-                return fieldValue.map(s => s.trim().toUpperCase()).filter(Boolean);
+                return fieldValue.map(s => String(s).trim().toUpperCase()).filter(Boolean);
             }
             return String(fieldValue).split(/[\s,/;]+/).map(s => s.trim().toUpperCase()).filter(Boolean);
         };
 
-        const secPositions = parsePositionsList(formData.secondaryPosition);
-        const addPositions = parsePositionsList(formData.additionalPositions);
-        const secondarySet = new Set([...secPositions, ...addPositions]);
-
-        if (secondarySet.has(pos)) {
-            secondarySet.delete(pos);
-        } else {
-            secondarySet.add(pos);
+        if (formData.fullFamiliarity && (Array.isArray(formData.fullFamiliarity) ? formData.fullFamiliarity.length > 0 : String(formData.fullFamiliarity).trim())) {
+            const full = parseList(formData.fullFamiliarity);
+            return full.filter(p => p !== mainPos).join(', ');
         }
 
-        const newSecondaryList = Array.from(secondarySet);
-        const secondaryStr = newSecondaryList.join(', ');
+        const sec = parseList(formData.secondaryPosition);
+        return sec.filter(p => p !== mainPos).join(', ');
+    }, [formData.fullFamiliarity, formData.secondaryPosition, formData.position, player.position]);
+
+    const handleTogglePosition = (pos) => {
+        const mainPos = (formData.position || player.position || '').trim().toUpperCase();
+        if (pos === mainPos) return;
+
+        const parseList = (fieldValue) => {
+            if (!fieldValue) return [];
+            if (Array.isArray(fieldValue)) {
+                return fieldValue.map(s => String(s).trim().toUpperCase()).filter(Boolean);
+            }
+            return String(fieldValue).split(/[\s,/;]+/).map(s => s.trim().toUpperCase()).filter(Boolean);
+        };
+
+        let currentFull = parseList(formData.fullFamiliarity && (Array.isArray(formData.fullFamiliarity) ? formData.fullFamiliarity.length > 0 : String(formData.fullFamiliarity).trim()) ? formData.fullFamiliarity : formData.secondaryPosition);
+        let currentPartial = parseList(formData.partialFamiliarity && (Array.isArray(formData.partialFamiliarity) ? formData.partialFamiliarity.length > 0 : String(formData.partialFamiliarity).trim()) ? formData.partialFamiliarity : formData.additionalPositions);
+
+        if (currentFull.includes(pos)) {
+            // Full -> Partial
+            currentFull = currentFull.filter(p => p !== pos);
+            if (!currentPartial.includes(pos)) currentPartial.push(pos);
+        } else if (currentPartial.includes(pos)) {
+            // Partial -> Off
+            currentPartial = currentPartial.filter(p => p !== pos);
+        } else {
+            // Off -> Full
+            currentFull.push(pos);
+        }
+
+        const secPositions = currentFull.filter(p => p !== mainPos);
+        const secondaryStr = secPositions.join(', ');
 
         onUpdate(player._id, {
             secondaryPosition: secondaryStr,
-            additionalPositions: newSecondaryList
+            fullFamiliarity: currentFull,
+            partialFamiliarity: currentPartial,
+            additionalPositions: currentPartial
         }, false);
 
         setFormData(prev => ({
             ...prev,
             secondaryPosition: secondaryStr,
-            additionalPositions: secondaryStr
+            fullFamiliarity: currentFull,
+            partialFamiliarity: currentPartial,
+            additionalPositions: currentPartial
         }));
     };
 
@@ -1266,8 +1300,8 @@ const PlayerDetailsModal = ({ player, players = [], onClose, onUpdate, onSelectP
                             <div className="flex items-center h-[26px] px-[10px] bg-ef-accent rounded-md text-ef-dark shadow-lg shadow-ef-accent/10">
                                 <span className="text-[13px] font-medium tracking-tight font-inter">{formData.position}</span>
                             </div>
-                            {formData.secondaryPosition && (
-                                <span className="text-[13px] font-medium text-ef-accent/30 tracking-tight font-inter">{formData.secondaryPosition}</span>
+                            {displaySecondaryPositions && (
+                                <span className="text-[13px] font-medium text-ef-accent/30 tracking-tight font-inter">{displaySecondaryPositions}</span>
                             )}
                         </div>
                         <div className="w-full mt-2 bg-black/40 border border-white/5 rounded-xl p-2.5">
@@ -1454,18 +1488,7 @@ const PlayerDetailsModal = ({ player, players = [], onClose, onUpdate, onSelectP
                             )}
                         </div>
 
-                        {/* Dual Playstyles Section (Left Panel) */}
-                        <div className="bg-[#121216]/80 border border-white/10 rounded-xl p-3 shadow-lg my-2">
-                            <div className="text-[8px] font-black uppercase tracking-[0.4em] text-white/30 mb-2 flex items-center gap-2">
-                                <span>Playing Styles</span>
-                                <span className="text-[9px] text-white/20 font-normal">· Click for info</span>
-                            </div>
-                            <DualPlaystyles
-                                player={formData}
-                                offensivePlaystyle={formData.offensivePlaystyle}
-                                defensivePlaystyle={formData.defensivePlaystyle}
-                            />
-                        </div>
+
 
                         {/* Player Details List */}
                         <div className="space-y-1 pr-1 pb-8">
@@ -1500,11 +1523,23 @@ const PlayerDetailsModal = ({ player, players = [], onClose, onUpdate, onSelectP
                             </div>
 
                             {/* Position Suitability Diagram */}
-                            <div className="mt-6 flex flex-col items-center">
-                                <div className="text-[8px] font-black uppercase tracking-[0.4em] text-white/20 mb-3 w-full flex items-center gap-3">
+                            <div className="mt-6 flex flex-col items-center w-full">
+                                <div className="text-[8px] font-black uppercase tracking-[0.4em] text-white/20 mb-2 w-full flex items-center gap-3">
                                     <div className="h-[1px] flex-1 bg-gradient-to-r from-transparent to-white/10"></div>
                                     <span>Position Suitability</span>
                                     <div className="h-[1px] flex-1 bg-gradient-to-l from-transparent to-white/10"></div>
+                                </div>
+
+                                {/* Legend matching PESDB */}
+                                <div className="flex items-center justify-center gap-4 text-[10px] font-bold text-white/60 mb-2.5">
+                                    <span className="flex items-center gap-1.5">
+                                        <i className="w-2.5 h-2.5 rounded-[2px] bg-[#32c859] inline-block shadow-sm"></i>
+                                        <span>Full Familiarity</span>
+                                    </span>
+                                    <span className="flex items-center gap-1.5">
+                                        <i className="w-2.5 h-2.5 rounded-[2px] bg-[#19642d] inline-block shadow-sm"></i>
+                                        <span>Partial Familiarity</span>
+                                    </span>
                                 </div>
 
                                 <div
@@ -1512,64 +1547,87 @@ const PlayerDetailsModal = ({ player, players = [], onClose, onUpdate, onSelectP
                                     onTouchStart={(e) => handleTouchStart(e, 'position')}
                                     onTouchEnd={handleTouchEnd}
                                     onTouchMove={handleTouchMove}
-                                    className="relative w-full max-w-[240px] aspect-[4/5] bg-[#141416] border border-ef-accent/60 shadow-[0_0_15px_rgba(0,255,136,0.15)] rounded-[20px] overflow-hidden cursor-context-menu select-none active:scale-[0.99] transition-all"
-                                    title="Right click or hold to edit positions"
+                                    className="relative w-full max-w-[180px] aspect-[180/230] bg-[#080a0e] border border-white/10 shadow-2xl rounded-xl overflow-hidden cursor-context-menu select-none active:scale-[0.99] transition-all"
+                                    title="Click any position to cycle (Full → Partial → Off) • Right click to edit"
                                 >
-                                    <div className="grid grid-cols-[1fr_1.1fr_1fr] grid-rows-7 w-full h-full">
-                                        {(() => {
-                                            const mainPos = (formData.position || '').trim().toUpperCase();
-                                            const parsePositionsList = (fieldValue) => {
-                                                if (!fieldValue) return [];
-                                                if (Array.isArray(fieldValue)) {
-                                                    return fieldValue.map(s => s.trim().toUpperCase()).filter(Boolean);
-                                                }
-                                                return String(fieldValue).split(/[\s,/;]+/).map(s => s.trim().toUpperCase()).filter(Boolean);
-                                            };
-                                            const secPositions = parsePositionsList(formData.secondaryPosition);
-                                            const addPositions = parsePositionsList(formData.additionalPositions);
-                                            const secondarySet = new Set([...secPositions, ...addPositions]);
+                                    {(() => {
+                                        const mainPos = (formData.position || player.position || '').trim().toUpperCase();
+                                        const parseList = (fieldValue) => {
+                                            if (!fieldValue) return [];
+                                            if (Array.isArray(fieldValue)) {
+                                                return fieldValue.map(s => String(s).trim().toUpperCase()).filter(Boolean);
+                                            }
+                                            return String(fieldValue).split(/[\s,/;]+/).map(s => s.trim().toUpperCase()).filter(Boolean);
+                                        };
 
-                                            const cells = [
-                                                // Left Column
-                                                { label: 'LWF', gridClass: 'col-start-1 row-start-1 row-end-3 border-r border-b' },
-                                                { label: 'LMF', gridClass: 'col-start-1 row-start-3 row-end-6 border-r border-b' },
-                                                { label: 'LB', gridClass: 'col-start-1 row-start-6 row-end-8 border-r' },
+                                        const fullSet = new Set();
+                                        const partialSet = new Set();
 
-                                                // Middle Column
-                                                { label: 'CF', gridClass: 'col-start-2 row-start-1 border-b' },
-                                                { label: 'SS', gridClass: 'col-start-2 row-start-2 border-b' },
-                                                { label: 'AMF', gridClass: 'col-start-2 row-start-3 border-b' },
-                                                { label: 'CMF', gridClass: 'col-start-2 row-start-4 border-b' },
-                                                { label: 'DMF', gridClass: 'col-start-2 row-start-5 border-b' },
-                                                { label: 'CB', gridClass: 'col-start-2 row-start-6 border-b' },
-                                                { label: 'GK', gridClass: 'col-start-2 row-start-7' },
+                                        if (mainPos) fullSet.add(mainPos);
 
-                                                // Right Column
-                                                { label: 'RWF', gridClass: 'col-start-3 row-start-1 row-end-3 border-l border-b' },
-                                                { label: 'RMF', gridClass: 'col-start-3 row-start-3 row-end-6 border-l border-b' },
-                                                { label: 'RB', gridClass: 'col-start-3 row-start-6 row-end-8 border-l' },
-                                            ];
-
-                                            return cells.map((cell) => {
-                                                const isMain = mainPos === cell.label;
-                                                const isSecondary = secondarySet.has(cell.label);
-                                                const isActive = isMain || isSecondary;
-
-                                                const cellStyles = isActive
-                                                    ? "bg-ef-accent text-ef-dark font-black border border-black  "
-                                                    : "text-white/20 font-bold  ";
-
-                                                return (
-                                                    <div
-                                                        key={cell.label}
-                                                        className={`flex items-center justify-center text-[10px] md:text-[11px] uppercase tracking-widest transition-all duration-200 hover:bg-white/10  cursor-pointer border-white/[0.06] ${cell.gridClass} ${cellStyles}`}
-                                                    >
-                                                        {cell.label}
-                                                    </div>
-                                                );
+                                        if (formData.fullFamiliarity && (Array.isArray(formData.fullFamiliarity) ? formData.fullFamiliarity.length > 0 : String(formData.fullFamiliarity).trim())) {
+                                            parseList(formData.fullFamiliarity).forEach(p => fullSet.add(p));
+                                            if (formData.partialFamiliarity) {
+                                                parseList(formData.partialFamiliarity).forEach(p => {
+                                                    if (!fullSet.has(p)) partialSet.add(p);
+                                                });
+                                            }
+                                        } else {
+                                            parseList(formData.secondaryPosition).forEach(p => fullSet.add(p));
+                                            parseList(formData.additionalPositions).forEach(p => {
+                                                if (!fullSet.has(p)) partialSet.add(p);
                                             });
-                                        })()}
-                                    </div>
+                                        }
+
+                                        const zones = [
+                                            { pos: 'LWF', style: { left: '1.6667%', top: '1.3072%', width: '22.5%', height: '29.4118%' } },
+                                            { pos: 'CF',  style: { left: '26.6667%', top: '1.3072%', width: '46.6667%', height: '13.7255%' } },
+                                            { pos: 'RWF', style: { left: '75.8333%', top: '1.3072%', width: '22.5%', height: '29.4118%' } },
+                                            { pos: 'SS',  style: { left: '25%', top: '16.9935%', width: '50%', height: '13.7255%' } },
+                                            { pos: 'LMF', style: { left: '1.6667%', top: '31.3725%', width: '22.5%', height: '37.2549%' } },
+                                            { pos: 'AMF', style: { left: '25%', top: '31.3725%', width: '50%', height: '11.7647%' } },
+                                            { pos: 'CMF', style: { left: '25%', top: '43.7908%', width: '50%', height: '12.4183%' } },
+                                            { pos: 'DMF', style: { left: '25%', top: '56.8627%', width: '50%', height: '11.7647%' } },
+                                            { pos: 'RMF', style: { left: '75.8333%', top: '31.3725%', width: '22.5%', height: '37.2549%' } },
+                                            { pos: 'LB',  style: { left: '1.6667%', top: '69.281%', width: '22.5%', height: '29.4118%' } },
+                                            { pos: 'CB',  style: { left: '25%', top: '69.281%', width: '50%', height: '13.7255%' } },
+                                            { pos: 'GK',  style: { left: '26.6667%', top: '84.9673%', width: '46.6667%', height: '13.7255%' } },
+                                            { pos: 'RB',  style: { left: '75.8333%', top: '69.281%', width: '22.5%', height: '29.4118%' } },
+                                        ];
+
+                                        return (
+                                            <>
+                                                {zones.map(z => {
+                                                    const isFull = fullSet.has(z.pos);
+                                                    const isPartial = !isFull && partialSet.has(z.pos);
+                                                    const bg = isFull ? 'bg-[#32c859]' : isPartial ? 'bg-[#19642d]' : 'bg-transparent';
+                                                    return (
+                                                        <div
+                                                            key={z.pos}
+                                                            style={z.style}
+                                                            onClick={(e) => {
+                                                                e.stopPropagation();
+                                                                handleTogglePosition(z.pos);
+                                                            }}
+                                                            title={`${z.pos} • ${isFull ? 'Full Familiarity' : isPartial ? 'Partial Familiarity' : 'Unfamiliar'}`}
+                                                            className={`absolute z-[1] border border-black flex items-center justify-center transition-colors cursor-pointer group/zone ${bg}`}
+                                                        >
+                                                            <span className="text-[9px] font-black font-mono tracking-tight opacity-0 group-hover/zone:opacity-95 transition-opacity select-none text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
+                                                                {z.pos}
+                                                            </span>
+                                                        </div>
+                                                    );
+                                                })}
+
+                                                {/* Pitch Lines Overlay */}
+                                                <img
+                                                    src="/pitch.png"
+                                                    alt="Pitch markings"
+                                                    className="absolute inset-0 w-full h-full object-fill z-10 pointer-events-none select-none"
+                                                />
+                                            </>
+                                        );
+                                    })()}
                                 </div>
                             </div>
                         </div>
@@ -1603,8 +1661,8 @@ const PlayerDetailsModal = ({ player, players = [], onClose, onUpdate, onSelectP
                                             <div className="flex items-center h-[26px] px-[10px] bg-ef-accent rounded-md text-ef-dark shadow-lg shadow-ef-accent/10">
                                                 <span className="text-[13px] font-medium tracking-tight font-inter">{formData.position}</span>
                                             </div>
-                                            {formData.secondaryPosition && (
-                                                <span className="text-[13px] font-medium text-ef-accent/30 tracking-tight font-inter">{formData.secondaryPosition}</span>
+                                            {displaySecondaryPositions && (
+                                                <span className="text-[13px] font-medium text-ef-accent/30 tracking-tight font-inter">{displaySecondaryPositions}</span>
                                             )}
                                         </div>
                                     </div>
@@ -2011,6 +2069,7 @@ const PlayerDetailsModal = ({ player, players = [], onClose, onUpdate, onSelectP
                                 <div className="flex items-center gap-1 p-1 bg-white/5 rounded-xl mx-4 mt-2 mb-2 border border-white/5 backdrop-blur-md z-30">
                                     {[
                                         { id: 0, label: 'Identity' },
+                                        { id: 'progression', label: 'Progression' },
                                         { id: 1, label: 'Analytics' },
                                         { id: 3, label: 'Builds' },
                                         { id: 4, label: 'Versions' },
@@ -2169,8 +2228,8 @@ const PlayerDetailsModal = ({ player, players = [], onClose, onUpdate, onSelectP
                                                         <div className="flex flex-wrap gap-2">
                                                             {skills.filter(Boolean).map((skill, idx) => {
                                                                 const displayName = typeof skill === 'object' ? (skill.name || skill.label || JSON.stringify(skill)) : skill;
-                                                                const displayClean = displayName.replace('⚡', '').trim();
-                                                                const isSpecial = SPECIAL_SKILLS.includes(displayClean) || displayName.includes('⚡');
+                                                                const displayClean = getCanonicalSkillName(displayName);
+                                                                const isSpecial = isSpecialSkill(displayClean);
                                                                 return (
                                                                     <div
                                                                         key={idx}
@@ -2202,8 +2261,8 @@ const PlayerDetailsModal = ({ player, players = [], onClose, onUpdate, onSelectP
                                                             {additionalSkills.map((addedSkill, idx) => {
                                                                 if (!addedSkill) return null;
                                                                 const displayName = typeof addedSkill === 'object' ? (addedSkill.name || addedSkill.label || JSON.stringify(addedSkill)) : addedSkill;
-                                                                const displayClean = displayName ? displayName.replace('⚡', '').trim() : '';
-                                                                const isSpecial = SPECIAL_SKILLS.includes(displayClean) || (displayName && displayName.includes('⚡'));
+                                                                const displayClean = getCanonicalSkillName(displayName);
+                                                                const isSpecial = isSpecialSkill(displayClean);
                                                                 return (
                                                                     <div key={idx} className="relative">
                                                                         <div
@@ -2278,32 +2337,35 @@ const PlayerDetailsModal = ({ player, players = [], onClose, onUpdate, onSelectP
                                                                             </div>
                                                                             <div className="overflow-y-auto max-h-[180px] custom-scrollbar">
                                                                                 {PLAYER_SKILLS
-                                                                                    .filter(s => !skills.includes(s) && !additionalSkills.includes(s))
-                                                                                    .filter(s => !skillSearch || s.toLowerCase().includes(skillSearch.toLowerCase()))
-                                                                                    .map(skill => (
-                                                                                        <button
-                                                                                            key={skill}
-                                                                                            type="button"
-                                                                                            onClick={(e) => {
-                                                                                                e.stopPropagation();
-                                                                                                const next = [...additionalSkills];
-                                                                                                next[activeAdditionalSlot] = skill;
-                                                                                                setAdditionalSkills(next);
-                                                                                                setActiveAdditionalSlot(null);
-                                                                                                setSkillSearch('');
-                                                                                                addToast(skill);
-                                                                                                if (player._id) onUpdate(player._id, { additionalSkills: next.filter(Boolean) }, false);
-                                                                                            }}
-                                                                                            className="w-full text-left px-[10px] h-[26px] text-[13px] font-medium tracking-tight font-inter text-white/60 hover:text-white hover:bg-white/5 flex items-center gap-2 border-b border-white/5 last:border-0 transition-all"
-                                                                                        >
-                                                                                            <span className="w-1 h-1 rounded-full flex-shrink-0 bg-ef-accent/40"></span>
-                                                                                            {skill}
-                                                                                        </button>
-                                                                                    ))
+                                                                                    .filter(s => !coreSkillNormSet.has(normalizeSkillName(s)) && !additionalSkillNormSet.has(normalizeSkillName(s)))
+                                                                                    .filter(s => !skillSearch || s.toLowerCase().includes(skillSearch.toLowerCase()) || normalizeSkillName(s).includes(normalizeSkillName(skillSearch)))
+                                                                                    .map(skill => {
+                                                                                        const canonical = getCanonicalSkillName(skill);
+                                                                                        return (
+                                                                                            <button
+                                                                                                key={skill}
+                                                                                                type="button"
+                                                                                                onClick={(e) => {
+                                                                                                    e.stopPropagation();
+                                                                                                    const next = [...additionalSkills];
+                                                                                                    next[activeAdditionalSlot] = canonical;
+                                                                                                    setAdditionalSkills(next);
+                                                                                                    setActiveAdditionalSlot(null);
+                                                                                                    setSkillSearch('');
+                                                                                                    addToast(canonical);
+                                                                                                    if (player._id) onUpdate(player._id, { additionalSkills: next.filter(Boolean) }, false);
+                                                                                                }}
+                                                                                                className="w-full text-left px-[10px] h-[26px] text-[13px] font-medium tracking-tight font-inter text-white/60 hover:text-white hover:bg-white/5 flex items-center gap-2 border-b border-white/5 last:border-0 transition-all"
+                                                                                            >
+                                                                                                <span className="w-1 h-1 rounded-full flex-shrink-0 bg-ef-accent/40"></span>
+                                                                                                {canonical}
+                                                                                            </button>
+                                                                                        );
+                                                                                    })
                                                                                 }
                                                                                 {PLAYER_SKILLS
-                                                                                    .filter(s => !skills.includes(s) && !additionalSkills.includes(s))
-                                                                                    .filter(s => !skillSearch || s.toLowerCase().includes(skillSearch.toLowerCase()))
+                                                                                    .filter(s => !coreSkillNormSet.has(normalizeSkillName(s)) && !additionalSkillNormSet.has(normalizeSkillName(s)))
+                                                                                    .filter(s => !skillSearch || s.toLowerCase().includes(skillSearch.toLowerCase()) || normalizeSkillName(s).includes(normalizeSkillName(skillSearch)))
                                                                                     .length === 0 && (
                                                                                         <div className="px-3 py-4 text-center text-[13px] font-medium tracking-tight text-white/30 font-inter">No skills available</div>
                                                                                     )}
@@ -2414,6 +2476,11 @@ const PlayerDetailsModal = ({ player, players = [], onClose, onUpdate, onSelectP
                                                     efHUB
                                                 </a>
                                             </div>
+                                        </div>
+
+                                        {/* Page 2: Progression Tab (efHUB Style) */}
+                                        <div className={`flex-1 flex flex-col transition-opacity duration-150 md:overflow-y-auto no-scrollbar ${modalPage === 'progression' ? 'opacity-100 relative' : 'opacity-0 pointer-events-none absolute inset-0'} `}>
+                                            <PlayerProgressionTab player={player} />
                                         </div>
 
                                         {/* Page 1: Analytics / Comparison Graph */}
@@ -3393,25 +3460,21 @@ const PlayerDetailsModal = ({ player, players = [], onClose, onUpdate, onSelectP
                                             if (isBulkEditingSkills) {
                                                 const inputSkills = bulkSkillsInput.split('\n').map(s => s.trim()).filter(Boolean);
                                                 const matchedSkills = [];
-                                                const normalize = (s) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
-
-                                                const officialNormalized = ALL_SKILLS.map(s => ({ original: s, normalized: normalize(s) }));
 
                                                 inputSkills.forEach(input => {
-                                                    const normInput = normalize(input);
-                                                    const match = officialNormalized.find(o => o.normalized === normInput);
-                                                    if (match) {
-                                                        if (!matchedSkills.includes(match.original) && !skills.includes(match.original)) {
-                                                            matchedSkills.push(match.original);
-                                                        }
+                                                    const canonical = getCanonicalSkillName(input);
+                                                    const normInput = normalizeSkillName(input);
+                                                    const existsInCore = skills.some(s => normalizeSkillName(s) === normInput) || matchedSkills.some(s => normalizeSkillName(s) === normInput);
+                                                    if (!existsInCore) {
+                                                        matchedSkills.push(canonical);
                                                     }
                                                 });
 
                                                 if (matchedSkills.length > 0) {
-                                                    const nextSkills = [...skills, ...matchedSkills];
+                                                    const nextSkills = dedupeSkills([...skills, ...matchedSkills]);
                                                     setSkills(nextSkills);
                                                     onUpdate(player._id, {
-                                                        skills: nextSkills.map(s => s?.trim()).filter(s => s && s !== '')
+                                                        skills: nextSkills
                                                     }, false);
                                                 }
                                                 setBulkSkillsInput('');
@@ -3432,9 +3495,10 @@ const PlayerDetailsModal = ({ player, players = [], onClose, onUpdate, onSelectP
                                     type="button"
                                     onClick={() => {
                                         if (isEditingSkills) {
+                                            const cleaned = cleanPlayerSkills(skills, additionalSkills);
                                             onUpdate(player._id, {
-                                                skills: skills.map(s => s?.trim()).filter(s => s && s !== ''),
-                                                additionalSkills: additionalSkills.map(s => s?.trim()).filter(s => s && s !== '')
+                                                skills: cleaned.skills,
+                                                additionalSkills: cleaned.additionalSkills
                                             }, false);
                                             setShowAddCoreSkill(false);
                                             setCoreSkillSearch('');
@@ -3453,9 +3517,10 @@ const PlayerDetailsModal = ({ player, players = [], onClose, onUpdate, onSelectP
                                     type="button"
                                     onClick={() => {
                                         if (isEditingSkills) {
+                                            const cleaned = cleanPlayerSkills(skills, additionalSkills);
                                             onUpdate(player._id, {
-                                                skills: skills.map(s => s?.trim()).filter(s => s && s !== ''),
-                                                additionalSkills: additionalSkills.map(s => s?.trim()).filter(s => s && s !== '')
+                                                skills: cleaned.skills,
+                                                additionalSkills: cleaned.additionalSkills
                                             }, false);
                                         }
                                         setShowSkillsPopup(false); 
@@ -3498,7 +3563,8 @@ const PlayerDetailsModal = ({ player, players = [], onClose, onUpdate, onSelectP
                                     </div>
                                     <div className="space-y-1.5 overflow-y-auto pr-1 custom-scrollbar flex-1 max-h-[400px]">
                                         {skills.length > 0 ? skills.map((skill, i) => {
-                                            const isSpecial = SPECIAL_SKILLS.includes(skill);
+                                            const displayClean = getCanonicalSkillName(skill);
+                                            const isSpecial = isSpecialSkill(displayClean);
                                             return (
                                                 <div key={i} className={`flex items-center gap-2 px-3 py-2.5 h-[30px] border rounded-xl transition-all group ${isSpecial
                                                     ? 'bg-red-500/10 border-red-500/30 hover:bg-red-500/20 shadow-[0_0_12px_rgba(239,68,68,0.12)]'
@@ -3506,7 +3572,7 @@ const PlayerDetailsModal = ({ player, players = [], onClose, onUpdate, onSelectP
                                                     }`}>
                                                     <div className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${isSpecial ? 'bg-red-400 shadow-[0_0_6px_rgba(239,68,68,0.8)]' : 'bg-ef-accent'}`} />
                                                     <span className={`text-[13px] font-medium tracking-tight font-inter flex-1 ${isSpecial ? 'text-red-300' : 'text-white'}`}>
-                                                        {typeof skill === 'object' ? (skill.name || skill.label || JSON.stringify(skill)) : skill}
+                                                        {displayClean}
                                                     </span>
                                                     {isEditingSkills ? (
                                                         <button
@@ -3550,28 +3616,29 @@ const PlayerDetailsModal = ({ player, players = [], onClose, onUpdate, onSelectP
                                                         </div>
                                                         <div className="overflow-y-auto max-h-[160px] custom-scrollbar">
                                                             {ALL_SKILLS
-                                                                .filter(s => !skills.includes(s))
-                                                                .filter(s => !coreSkillSearch || s.toLowerCase().includes(coreSkillSearch.toLowerCase()))
+                                                                .filter(s => !coreSkillNormSet.has(normalizeSkillName(s)))
+                                                                .filter(s => !coreSkillSearch || s.toLowerCase().includes(coreSkillSearch.toLowerCase()) || normalizeSkillName(s).includes(normalizeSkillName(coreSkillSearch)))
                                                                 .map(skill => {
-                                                                    const isSp = SPECIAL_SKILLS.includes(skill);
+                                                                    const canonical = getCanonicalSkillName(skill);
+                                                                    const isSp = isSpecialSkill(canonical);
                                                                     return (
                                                                         <button key={skill}
                                                                             type="button"
                                                                             onClick={() => {
-                                                                                setSkills(prev => [...prev, skill]);
+                                                                                setSkills(prev => dedupeSkills([...prev, canonical]));
                                                                                 setShowAddCoreSkill(false);
                                                                                 setCoreSkillSearch('');
                                                                             }}
                                                                             className={`w-full text-left px-3 h-[30px] text-[13px] font-medium tracking-tight font-inter flex items-center gap-2 border-b border-white/5 last:border-0 transition-all ${isSp ? 'text-red-300 hover:bg-red-500/10' : 'text-white/60 hover:text-white hover:bg-white/5'
                                                                                 }`}>
                                                                             <span className={`w-1 h-1 rounded-full flex-shrink-0 ${isSp ? 'bg-red-400' : 'bg-ef-accent/40'}`}></span>
-                                                                            {skill}
+                                                                            {canonical}
                                                                             {isSp && <span className="ml-auto text-[6px] bg-red-500/20 text-red-400 px-1.5 py-0.5 rounded font-black">🔥</span>}
                                                                         </button>
                                                                     );
                                                                 })
                                                             }
-                                                            {ALL_SKILLS.filter(s => !skills.includes(s)).filter(s => !coreSkillSearch || s.toLowerCase().includes(coreSkillSearch.toLowerCase())).length === 0 && (
+                                                            {ALL_SKILLS.filter(s => !coreSkillNormSet.has(normalizeSkillName(s))).filter(s => !coreSkillSearch || s.toLowerCase().includes(coreSkillSearch.toLowerCase()) || normalizeSkillName(s).includes(normalizeSkillName(coreSkillSearch))).length === 0 && (
                                                                 <div className="px-3 py-4 text-center text-[13px] font-medium tracking-tight font-inter text-white/30">All skills added</div>
                                                             )}
                                                         </div>
@@ -3590,101 +3657,107 @@ const PlayerDetailsModal = ({ player, players = [], onClose, onUpdate, onSelectP
                                         <span className="text-[13px] font-medium tracking-tight text-white/20 font-inter">{additionalSkills.filter(Boolean).length}/5</span>
                                     </div>
                                     <div className="space-y-1.5">
-                                        {additionalSkills.map((addedSkill, idx) => (
-                                            <div key={idx} className="relative">
-                                                {/* Slot button */}
-                                                <div
-                                                    onClick={() => { setActiveAdditionalSlot(activeAdditionalSlot === idx ? null : idx); setSkillSearch(''); }}
-                                                    className={`flex items-center gap-2 px-3 py-2.5 h-[30px] border rounded-xl cursor-pointer transition-all group ${addedSkill
-                                                        ? 'bg-blue-500/10 border-blue-500/30 hover:bg-blue-500/15'
-                                                        : 'bg-white/3 border-white/10 border-dashed hover:border-blue-400/40 hover:bg-blue-500/5'
-                                                        }`}
-                                                >
-                                                    <div className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${addedSkill ? 'bg-blue-400' : 'bg-white/15'}`} />
-                                                    <span className={`text-[13px] font-medium tracking-tight flex-1 font-inter ${addedSkill ? 'text-white' : 'text-white/25 italic'
-                                                        }`}>{addedSkill || `Empty Slot ${idx + 1}`}</span>
-                                                    {addedSkill ? (
-                                                        <button
-                                                            type="button"
-                                                            onClick={(e) => {
-                                                                e.stopPropagation();
-                                                                const skillClean = addedSkill.replace('⚡', '').trim();
-                                                                const performDelete = () => {
-                                                                    const next = [...additionalSkills];
-                                                                    next[idx] = '';
-                                                                    setAdditionalSkills(next);
-                                                                    setActiveAdditionalSlot(null);
-                                                                    addToast(skillClean, 'removed');
-                                                                    if (player._id) onUpdate(player._id, { additionalSkills: next.filter(Boolean) }, false);
-                                                                };
-                                                                if (showConfirm) {
-                                                                    showConfirm(
-                                                                        'Remove Skill',
-                                                                        `Are you sure you want to remove the skill "${skillClean}"?`,
-                                                                        performDelete
-                                                                    );
-                                                                } else {
-                                                                    if (window.confirm(`Are you sure you want to remove the skill "${skillClean}"?`)) {
-                                                                        performDelete();
+                                        {additionalSkills.map((addedSkill, idx) => {
+                                            const displayClean = getCanonicalSkillName(addedSkill);
+                                            return (
+                                                <div key={idx} className="relative">
+                                                    {/* Slot button */}
+                                                    <div
+                                                        onClick={() => { setActiveAdditionalSlot(activeAdditionalSlot === idx ? null : idx); setSkillSearch(''); }}
+                                                        className={`flex items-center gap-2 px-3 py-2.5 h-[30px] border rounded-xl cursor-pointer transition-all group ${addedSkill
+                                                            ? 'bg-blue-500/10 border-blue-500/30 hover:bg-blue-500/15'
+                                                            : 'bg-white/3 border-white/10 border-dashed hover:border-blue-400/40 hover:bg-blue-500/5'
+                                                            }`}
+                                                    >
+                                                        <div className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${addedSkill ? 'bg-blue-400' : 'bg-white/15'}`} />
+                                                        <span className={`text-[13px] font-medium tracking-tight flex-1 font-inter ${addedSkill ? 'text-white' : 'text-white/25 italic'
+                                                            }`}>{displayClean || `Empty Slot ${idx + 1}`}</span>
+                                                        {addedSkill ? (
+                                                            <button
+                                                                type="button"
+                                                                onClick={(e) => {
+                                                                    e.stopPropagation();
+                                                                    const skillClean = displayClean;
+                                                                    const performDelete = () => {
+                                                                        const next = [...additionalSkills];
+                                                                        next[idx] = '';
+                                                                        setAdditionalSkills(next);
+                                                                        setActiveAdditionalSlot(null);
+                                                                        addToast(skillClean, 'removed');
+                                                                        if (player._id) onUpdate(player._id, { additionalSkills: next.filter(Boolean) }, false);
+                                                                    };
+                                                                    if (showConfirm) {
+                                                                        showConfirm(
+                                                                            'Remove Skill',
+                                                                            `Are you sure you want to remove the skill "${skillClean}"?`,
+                                                                            performDelete
+                                                                        );
+                                                                    } else {
+                                                                        if (window.confirm(`Are you sure you want to remove the skill "${skillClean}"?`)) {
+                                                                            performDelete();
+                                                                        }
                                                                     }
+                                                                }}
+                                                                className="text-white/20 hover:text-white text-xs leading-none flex-shrink-0 active:scale-90 transition-all"
+                                                            >✕</button>
+                                                        ) : (
+                                                            <span className="text-[13px] text-white/15 font-medium tracking-tight font-inter">+</span>
+                                                        )}
+                                                    </div>
+
+                                                    {/* Dropdown for this slot */}
+                                                    {activeAdditionalSlot === idx && (
+                                                        <div className="absolute top-full mt-1 left-0 right-0 bg-[#18181c] border border-white/15 rounded-xl shadow-[0_10px_40px_rgba(0,0,0,0.7)] z-[70] overflow-hidden">
+                                                            <div className="p-2 border-b border-white/5">
+                                                                <input
+                                                                    autoFocus
+                                                                    value={skillSearch}
+                                                                    onChange={e => setSkillSearch(e.target.value)}
+                                                                    placeholder="Search skills..."
+                                                                    className="w-full bg-white/5 border border-white/10 rounded-lg px-[10px] h-[26px] text-[13px] font-medium tracking-tight font-inter text-white placeholder-white/20 focus:outline-none focus:border-blue-400/40"
+                                                                    onClick={e => e.stopPropagation()}
+                                                                />
+                                                            </div>
+                                                            <div className="overflow-y-auto max-h-[180px] custom-scrollbar">
+                                                                {PLAYER_SKILLS
+                                                                    .filter(s => !coreSkillNormSet.has(normalizeSkillName(s)) && !additionalSkillNormSet.has(normalizeSkillName(s)))
+                                                                    .filter(s => !skillSearch || s.toLowerCase().includes(skillSearch.toLowerCase()) || normalizeSkillName(s).includes(normalizeSkillName(skillSearch)))
+                                                                    .map(skill => {
+                                                                        const canonical = getCanonicalSkillName(skill);
+                                                                        return (
+                                                                            <button
+                                                                                key={skill}
+                                                                                type="button"
+                                                                                onClick={(e) => {
+                                                                                    e.stopPropagation();
+                                                                                    const next = [...additionalSkills];
+                                                                                    next[idx] = canonical;
+                                                                                    setAdditionalSkills(next);
+                                                                                    setActiveAdditionalSlot(null);
+                                                                                    setSkillSearch('');
+                                                                                    addToast(canonical);
+                                                                                    if (player._id) onUpdate(player._id, { additionalSkills: next.filter(Boolean) }, false);
+                                                                                }}
+                                                                                className="w-full text-left px-[10px] h-[26px] text-[13px] font-medium tracking-tight font-inter text-white/60 hover:text-white hover:bg-white/5 flex items-center gap-2 border-b border-white/5 last:border-0 transition-all"
+                                                                            >
+                                                                                <span className="w-1 h-1 rounded-full flex-shrink-0 bg-ef-accent/40"></span>
+                                                                                {canonical}
+                                                                            </button>
+                                                                        );
+                                                                    })
                                                                 }
-                                                            }}
-                                                            className="text-white/20 hover:text-white text-xs leading-none flex-shrink-0 active:scale-90 transition-all"
-                                                        >✕</button>
-                                                    ) : (
-                                                        <span className="text-[13px] text-white/15 font-medium tracking-tight font-inter">+</span>
+                                                                {PLAYER_SKILLS
+                                                                    .filter(s => !coreSkillNormSet.has(normalizeSkillName(s)) && !additionalSkillNormSet.has(normalizeSkillName(s)))
+                                                                    .filter(s => !skillSearch || s.toLowerCase().includes(skillSearch.toLowerCase()) || normalizeSkillName(s).includes(normalizeSkillName(skillSearch)))
+                                                                    .length === 0 && (
+                                                                        <div className="px-3 py-4 text-center text-[13px] font-medium tracking-tight text-white/30 font-inter">No skills available</div>
+                                                                    )}
+                                                            </div>
+                                                        </div>
                                                     )}
                                                 </div>
-
-                                                {/* Dropdown for this slot */}
-                                                {activeAdditionalSlot === idx && (
-                                                    <div className="absolute top-full mt-1 left-0 right-0 bg-[#18181c] border border-white/15 rounded-xl shadow-[0_10px_40px_rgba(0,0,0,0.7)] z-[70] overflow-hidden">
-                                                        <div className="p-2 border-b border-white/5">
-                                                            <input
-                                                                autoFocus
-                                                                value={skillSearch}
-                                                                onChange={e => setSkillSearch(e.target.value)}
-                                                                placeholder="Search skills..."
-                                                                className="w-full bg-white/5 border border-white/10 rounded-lg px-[10px] h-[26px] text-[13px] font-medium tracking-tight font-inter text-white placeholder-white/20 focus:outline-none focus:border-blue-400/40"
-                                                                onClick={e => e.stopPropagation()}
-                                                            />
-                                                        </div>
-                                                        <div className="overflow-y-auto max-h-[180px] custom-scrollbar">
-                                                            {PLAYER_SKILLS
-                                                                .filter(s => !skills.includes(s) && !additionalSkills.includes(s))
-                                                                .filter(s => !skillSearch || s.toLowerCase().includes(skillSearch.toLowerCase()))
-                                                                .map(skill => (
-                                                                    <button
-                                                                        key={skill}
-                                                                        type="button"
-                                                                        onClick={(e) => {
-                                                                            e.stopPropagation();
-                                                                            const next = [...additionalSkills];
-                                                                            next[idx] = skill;
-                                                                            setAdditionalSkills(next);
-                                                                            setActiveAdditionalSlot(null);
-                                                                            setSkillSearch('');
-                                                                            addToast(skill);
-                                                                            if (player._id) onUpdate(player._id, { additionalSkills: next.filter(Boolean) }, false);
-                                                                        }}
-                                                                        className="w-full text-left px-[10px] h-[26px] text-[13px] font-medium tracking-tight font-inter text-white/60 hover:text-white hover:bg-white/5 flex items-center gap-2 border-b border-white/5 last:border-0 transition-all"
-                                                                    >
-                                                                        <span className="w-1 h-1 rounded-full flex-shrink-0 bg-ef-accent/40"></span>
-                                                                        {skill}
-                                                                    </button>
-                                                                ))
-                                                            }
-                                                            {PLAYER_SKILLS
-                                                                .filter(s => !skills.includes(s) && !additionalSkills.includes(s))
-                                                                .filter(s => !skillSearch || s.toLowerCase().includes(skillSearch.toLowerCase()))
-                                                                .length === 0 && (
-                                                                    <div className="px-3 py-4 text-center text-[13px] font-medium tracking-tight text-white/30 font-inter">No skills available</div>
-                                                                )}
-                                                        </div>
-                                                    </div>
-                                                )}
-                                            </div>
-                                        ))}
+                                            );
+                                        })}
                                     </div>
                                 </div>
                             </div>
@@ -3696,9 +3769,10 @@ const PlayerDetailsModal = ({ player, players = [], onClose, onUpdate, onSelectP
                                 type="button"
                                 onClick={() => {
                                     if (isEditingSkills) {
+                                        const cleaned = cleanPlayerSkills(skills, additionalSkills);
                                         onUpdate(player._id, {
-                                            skills: skills.map(s => s?.trim()).filter(s => s && s !== ''),
-                                            additionalSkills: additionalSkills.map(s => s?.trim()).filter(s => s && s !== '')
+                                            skills: cleaned.skills,
+                                            additionalSkills: cleaned.additionalSkills
                                         }, false);
                                     }
                                     setShowSkillsPopup(false);

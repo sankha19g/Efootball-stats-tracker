@@ -378,22 +378,35 @@ export const getFlagUrl = (nationality) => {
  * Scrape player details from PESDB via backend
  * @param {string} url - PESDB Player URL
  */
-export const scrapePlayer = async (url) => {
+export const scrapePlayer = async (url, options = {}) => {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 35000); // 35s client timeout
+
     try {
         const response = await fetch(`${API_URL}/api/scrape`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ url })
+            body: JSON.stringify({
+                url,
+                saveToLocal: options.saveToLocal ?? false
+            }),
+            signal: controller.signal
         });
 
+        clearTimeout(timeoutId);
+
         if (!response.ok) {
-            const err = await response.json();
-            throw new Error(err.error || 'Scraping failed');
+            const err = await response.json().catch(() => ({}));
+            throw new Error(err.error || `HTTP ${response.status}: Scraping failed`);
         }
 
         const data = await response.json();
         return data.players?.[0] || null;
     } catch (err) {
+        clearTimeout(timeoutId);
+        if (err.name === 'AbortError') {
+            throw new Error('Request timed out after 35 seconds');
+        }
         console.error('Scrape API Error:', err);
         throw err;
     }

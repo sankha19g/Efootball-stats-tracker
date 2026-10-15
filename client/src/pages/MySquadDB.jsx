@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect } from 'react';
-import { PLAYSTYLES, PLAYER_SKILLS, SPECIAL_SKILLS, getOffensivePlaystyle, getDefensivePlaystyle } from '../constants';
+import { PLAYSTYLES, PLAYER_SKILLS, SPECIAL_SKILLS, getOffensivePlaystyle, getDefensivePlaystyle, normalizeSkillName, getCanonicalSkillName, isSpecialSkill, dedupeSkills } from '../constants';
 import { FileDown, FileUp, SlidersHorizontal } from 'lucide-react';
 import { DualPlaystyles } from '../components/DualPlaystyles';
 
@@ -327,9 +327,10 @@ const MySquadDB = ({ players, onBack, onImport, onPlayerClick, isSidebarOpen }) 
             result = result.filter(p => {
                 const pSkills = [...(p.skills || []), ...(p.additionalSkills || [])];
                 if (filters.skill === 'Any Special Skill') {
-                    return pSkills.some(s => SPECIAL_SKILLS.includes(s));
+                    return pSkills.some(s => isSpecialSkill(s));
                 }
-                return pSkills.includes(filters.skill);
+                const targetNorm = normalizeSkillName(filters.skill);
+                return pSkills.some(s => normalizeSkillName(s) === targetNorm);
             });
         }
 
@@ -353,7 +354,7 @@ const MySquadDB = ({ players, onBack, onImport, onPlayerClick, isSidebarOpen }) 
                     case 'Incomplete Additional Skills': return p.additionalSkills && p.additionalSkills.length > 0 && p.additionalSkills.length < 5;
                     case 'Missing Special Skills': {
                         const pSkills = [...(p.skills || []), ...(p.additionalSkills || [])];
-                        return !pSkills.some(s => SPECIAL_SKILLS.includes(s));
+                        return !pSkills.some(s => isSpecialSkill(s));
                     }
                     case 'Country Name = Club Name': {
                         return p.nationality && p.club && p.nationality.trim().toLowerCase() === p.club.trim().toLowerCase();
@@ -1131,12 +1132,12 @@ const MySquadDB = ({ players, onBack, onImport, onPlayerClick, isSidebarOpen }) 
                                         {visibleCols.skills && (
                                             <td className={`px-4 ${conciseMode ? 'py-0.5' : 'py-3'} whitespace-nowrap`}>
                                                 <div className="flex flex-wrap gap-1 max-w-[200px]">
-                                                    {[...(player.skills || []), ...(player.additionalSkills || [])].filter(Boolean).map((skill, idx) => (
-                                                        <span key={idx} className={`text-[7px] font-black uppercase px-1 py-0.5 rounded ${SPECIAL_SKILLS.includes(skill) ? 'bg-red-500/10 text-red-500 border border-red-500/20' : 'bg-white/5 text-white/40 border border-white/10'}`}>
-                                                            {skill}
+                                                    {dedupeSkills([...(player.skills || []), ...(player.additionalSkills || [])]).map((skill, idx) => (
+                                                        <span key={idx} className={`text-[7px] font-black uppercase px-1 py-0.5 rounded ${isSpecialSkill(skill) ? 'bg-red-500/10 text-red-500 border border-red-500/20' : 'bg-white/5 text-white/40 border border-white/10'}`}>
+                                                            {getCanonicalSkillName(skill)}
                                                         </span>
                                                     ))}
-                                                    {[...(player.skills || []), ...(player.additionalSkills || [])].filter(Boolean).length === 0 && (
+                                                    {dedupeSkills([...(player.skills || []), ...(player.additionalSkills || [])]).length === 0 && (
                                                         <span className="text-[8px] font-bold opacity-20 uppercase">No Skills</span>
                                                     )}
                                                 </div>
