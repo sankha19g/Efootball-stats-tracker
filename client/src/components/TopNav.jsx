@@ -41,7 +41,7 @@ const TopNav = ({
                         onClick={() => {
                             if (isOpen) {
                                 setIsOpen(false);
-                            } else if (isSubView && !['leaderboard', 'squad-builder', 'quick-stats', 'update-scrappings', 'squad-db', 'badges', 'settings', 'profile-stats', 'brochure', 'screenshots', 'quick-links', 'builds'].includes(view)) {
+                            } else if (isSubView && !['leaderboard', 'squad-builder', 'quick-stats', 'update-scrappings', 'squad-db', 'badges', 'settings', 'profile-stats', 'brochure', 'screenshots', 'quick-links', 'builds', 'potw-ranker'].includes(view)) {
                                 setView('list');
                             } else {
                                 setIsOpen(true);
@@ -51,7 +51,7 @@ const TopNav = ({
                     >
                         {isOpen ? (
                             <X className="w-5 h-5 text-white" />
-                        ) : (isSubView && !['leaderboard', 'squad-builder', 'quick-stats', 'update-scrappings', 'squad-db', 'badges', 'settings', 'profile-stats', 'brochure', 'screenshots', 'quick-links', 'builds'].includes(view)) ? (
+                        ) : (isSubView && !['leaderboard', 'squad-builder', 'quick-stats', 'update-scrappings', 'squad-db', 'badges', 'settings', 'profile-stats', 'brochure', 'screenshots', 'quick-links', 'builds', 'potw-ranker'].includes(view)) ? (
                             <ArrowLeft className="w-5 h-5 text-white" />
                         ) : (
                             <div className="flex flex-col gap-1.5 w-5">
@@ -177,9 +177,9 @@ const TopNav = ({
                 </div>
             </div>
 
-            {/* Mobile Search Bar & Actions */}
+            {/* Mobile Search Bar */}
             <div className="md:hidden border-t border-white/5 px-4 py-2 bg-black/20">
-                <div className="flex items-center gap-2 mb-2">
+                <div className="flex items-center gap-2">
                     <div className="flex-1 relative">
                         <input
                             type="text"
@@ -194,75 +194,6 @@ const TopNav = ({
                         <span className="text-[7px] font-black text-ef-accent uppercase tracking-tighter leading-none mb-0.5">Size</span>
                         <span className="text-xs font-black text-white italic leading-none">{totalPlayers}</span>
                     </div>
-                </div>
-
-                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1 w-full">
-                    {isSelectionMode ? (
-                        <>
-                            <button
-                                onClick={() => { setIsSelectionMode(false); setSelectedIds(new Set()); }}
-                                className="px-3 py-2 rounded-lg bg-white/10 border border-white/20 text-white text-[10px] font-black uppercase flex items-center justify-center shrink-0"
-                                title="Cancel Selection"
-                            >
-                                <X className="w-3.5 h-3.5" />
-                            </button>
-                            {selectedIds.size > 0 ? (
-                                <>
-                                    <button
-                                        onClick={() => setShowBulkEdit(true)}
-                                        className="flex-1 py-2 rounded-lg bg-ef-blue text-white text-[10px] font-black uppercase flex items-center justify-center gap-1.5"
-                                    >
-                                        <Edit3 className="w-3 h-3" /> Edit ({selectedIds.size})
-                                    </button>
-                                    <button
-                                        onClick={handleBulkDelete}
-                                        className="flex-1 py-2 rounded-lg bg-red-600 text-white text-[10px] font-black uppercase flex items-center justify-center gap-1.5"
-                                    >
-                                        <Trash2 className="w-3 h-3" /> Delete ({selectedIds.size})
-                                    </button>
-                                </>
-                            ) : (
-                                <div className="flex-1 text-[9px] font-bold text-white/40 uppercase tracking-wider flex items-center justify-center py-2">
-                                    Select cards to edit/delete
-                                </div>
-                            )}
-                        </>
-                    ) : (
-                        <>
-                            {user && view === 'list' && (
-                                <button
-                                    onClick={() => setView('quick-stats')}
-                                    className="flex-1 py-2 rounded-lg bg-ef-accent/10 border border-ef-accent/20 text-ef-accent text-[10px] font-black uppercase flex items-center justify-center gap-2"
-                                >
-                                    <Zap className="w-3 h-3 fill-current" /> Stats
-                                </button>
-                            )}
-                            {user && view === 'list' && (
-                                <button
-                                    onClick={() => setShowRemainder(true)}
-                                    className="px-3 py-2 rounded-lg bg-white/5 border border-white/10 text-white/40 text-[10px] font-black uppercase flex items-center justify-center"
-                                >
-                                    <Bell className="w-3.5 h-3.5" />
-                                </button>
-                            )}
-                            {view === 'list' && (
-                                <button
-                                    onClick={() => setShowFilters(!showFilters)}
-                                    className={`px-3 py-2 rounded-lg border text-[10px] font-black uppercase flex items-center justify-center transition-all ${showFilters ? 'bg-ef-accent text-black border-ef-accent' : 'bg-white/5 text-white/40 border-white/10'}`}
-                                >
-                                    <SlidersHorizontal className="w-3.5 h-3.5" />
-                                </button>
-                            )}
-                            {user && view === 'list' && (
-                                <button
-                                    onClick={() => setIsSelectionMode(true)}
-                                    className="flex-1 py-2 rounded-lg bg-white/5 border border-white/10 text-white/40 text-[10px] font-black uppercase flex items-center justify-center gap-2"
-                                >
-                                    <CheckSquare className="w-3 h-3" /> Select
-                                </button>
-                            )}
-                        </>
-                    )}
                 </div>
             </div>
         </nav>

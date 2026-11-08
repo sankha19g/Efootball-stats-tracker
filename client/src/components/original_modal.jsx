@@ -1074,7 +1074,7 @@ const PlayerDetailsModal = ({ player, players = [], onClose, onUpdate, onSelectP
                         <div className="flex flex-col items-center gap-4 w-full">
 
                             {/* Player Card Container */}
-                            <div className={`relative w-28 sm:w-32 md:w-40 aspect-[0.72] ${settings?.cardCornerStyle === 'sharp' ? 'rounded-none' : 'rounded-2xl'} overflow-hidden border-[3px] md:border-[4px] border-white/20 shadow-2xl transition-all duration-700 ${getCardStyles(formData.cardType).glow} group-hover/left:scale-[1.02] shrink-0`}>
+                            <div className={`relative w-28 sm:w-32 md:w-40 aspect-[0.72] rounded-none overflow-hidden border-[3px] md:border-[4px] border-white/20 shadow-2xl transition-all duration-700 ${getCardStyles(formData.cardType).glow} group-hover/left:scale-[1.02] shrink-0`}>
                                 {/* Card Shine Effect */}
                                 <div className="absolute inset-0 z-10 pointer-events-none bg-gradient-to-tr from-transparent via-white/[0.05] to-transparent -translate-x-full animate-shine"></div>
 
@@ -1138,7 +1138,7 @@ const PlayerDetailsModal = ({ player, players = [], onClose, onUpdate, onSelectP
                                         </div>
                                     ) : (
                                         /* Default Style HUD */
-                                        <div className={`absolute top-0 left-0 z-20 flex flex-col items-center bg-black/80 backdrop-blur-xl w-[44px] pt-3 pb-2 ${settings?.cardCornerStyle === 'sharp' ? 'rounded-none' : 'rounded-br-2xl'} border-r border-b border-white/10 shadow-xl gap-2 transition-all duration-500`}>
+                                        <div className="absolute top-0 left-0 z-20 flex flex-col items-center bg-black/80 backdrop-blur-xl w-[44px] pt-3 pb-2 rounded-none border-r border-b border-white/10 shadow-xl gap-2 transition-all duration-500">
                                             {(settings?.showDetailsRatings !== false || settings?.showDetailsPosition !== false) && (
                                                 <div className="flex flex-col items-center justify-center">
                                                     {settings?.showDetailsRatings !== false && (

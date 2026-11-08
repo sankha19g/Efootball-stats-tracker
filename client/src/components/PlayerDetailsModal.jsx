@@ -1318,7 +1318,7 @@ const PlayerDetailsModal = ({ player, players = [], onClose, onUpdate, onSelectP
                         <div className="flex flex-col items-center gap-4 w-full">
 
                             {/* Player Card Container */}
-                            <div className={`relative w-28 sm:w-32 md:w-40 aspect-[0.72] ${settings?.cardCornerStyle === 'sharp' ? 'rounded-none' : 'rounded-2xl'} overflow-hidden border-[3px] md:border-[4px] border-white/20 shadow-2xl transition-all duration-700 ${getCardStyles(formData.cardType).glow} group-hover/left:scale-[1.02] shrink-0`}>
+                            <div className={`relative w-28 sm:w-32 md:w-40 aspect-[0.72] rounded-none overflow-hidden border-[3px] md:border-[4px] border-white/20 shadow-2xl transition-all duration-700 ${getCardStyles(formData.cardType).glow} group-hover/left:scale-[1.02] shrink-0`}>
                                 {/* Card Shine Effect */}
                                 <div className="absolute inset-0 z-10 pointer-events-none bg-gradient-to-tr from-transparent via-white/[0.05] to-transparent -translate-x-full animate-shine"></div>
 
@@ -1388,7 +1388,7 @@ const PlayerDetailsModal = ({ player, players = [], onClose, onUpdate, onSelectP
                                         </div>
                                     ) : (
                                         /* Default Style HUD */
-                                        <div className={`absolute top-0 left-0 z-20 flex flex-col items-center bg-black/80 backdrop-blur-xl w-[44px] pt-3 pb-2 ${settings?.cardCornerStyle === 'sharp' ? 'rounded-none' : 'rounded-br-2xl'} border-r border-b border-white/10 shadow-xl gap-2 transition-all duration-500`}>
+                                        <div className="absolute top-0 left-0 z-20 flex flex-col items-center bg-black/80 backdrop-blur-xl w-[44px] pt-3 pb-2 rounded-none border-r border-b border-white/10 shadow-xl gap-2 transition-all duration-500">
                                             {(settings?.showDetailsRatings !== false || settings?.showDetailsPosition !== false) && (
                                                 <div className="flex flex-col items-center justify-center">
                                                     {settings?.showDetailsRatings !== false && (
@@ -1492,38 +1492,8 @@ const PlayerDetailsModal = ({ player, players = [], onClose, onUpdate, onSelectP
 
                         {/* Player Details List */}
                         <div className="space-y-1 pr-1 pb-8">
-                            {/* Detailed List Header */}
-                            <div className="flex items-center gap-3 mt-4 shrink-0">
-                                <div className="h-[1px] flex-1 bg-gradient-to-r from-transparent to-white/10"></div>
-                                <span className="text-[8px] font-black uppercase tracking-[0.4em] text-white/20 whitespace-nowrap">Technical Specs</span>
-                                <div className="h-[1px] flex-1 bg-gradient-to-l from-transparent to-white/10"></div>
-                            </div>
-
-                            <div className="flex flex-wrap gap-2 pt-2">
-                                {[
-                                    { label: 'Player ID', value: formData.playerId || formData.pesdb_id, mono: true },
-                                    { label: 'Form', value: formData['Form'] || 'Standard', highlight: true },
-                                    { label: 'Weak Foot Usage', value: formData['Weak Foot Usage'] },
-                                    { label: 'Weak Foot Accuracy', value: formData['Weak Foot Accuracy'] },
-                                    { label: 'Injury Resistance', value: formData['Injury Resistance'] },
-                                    { label: 'Featured Pack', value: formData['Featured Players'], blue: true },
-                                    { label: 'Date Added', value: (() => { const d = parseEfDate(formData['Date Added']); return d ? d.toLocaleDateString() : 'Unknown'; })() },
-                                    { label: 'Uploaded', value: formData.createdAt ? new Date(formData.createdAt).toLocaleDateString() : 'N/A', dim: true }
-                                ].map((item, i) => (
-                                    <div key={i} className="flex items-center h-[26px] gap-1.5 px-[10px] bg-white/[0.03] border border-white/10 rounded-md transition-all font-inter text-[13px] font-medium tracking-tight hover:bg-white/[0.08]">
-                                        <span className="text-white/40">{item.label}:</span>
-                                        <span className={`font-semibold ${item.mono ? 'font-mono text-[12px]' : ''} ${item.highlight ? 'text-ef-accent' :
-                                            item.blue ? 'text-ef-blue' :
-                                                'text-white'
-                                            }`}>
-                                            {item.value || '-'}
-                                        </span>
-                                    </div>
-                                ))}
-                            </div>
-
                             {/* Position Suitability Diagram */}
-                            <div className="mt-6 flex flex-col items-center w-full">
+                            <div className="mt-4 flex flex-col items-center w-full">
                                 <div className="text-[8px] font-black uppercase tracking-[0.4em] text-white/20 mb-2 w-full flex items-center gap-3">
                                     <div className="h-[1px] flex-1 bg-gradient-to-r from-transparent to-white/10"></div>
                                     <span>Position Suitability</span>
@@ -1533,11 +1503,11 @@ const PlayerDetailsModal = ({ player, players = [], onClose, onUpdate, onSelectP
                                 {/* Legend matching PESDB */}
                                 <div className="flex items-center justify-center gap-4 text-[10px] font-bold text-white/60 mb-2.5">
                                     <span className="flex items-center gap-1.5">
-                                        <i className="w-2.5 h-2.5 rounded-[2px] bg-[#32c859] inline-block shadow-sm"></i>
+                                        <i className="w-2.5 h-2.5 rounded-none bg-[#32c859] inline-block shadow-sm"></i>
                                         <span>Full Familiarity</span>
                                     </span>
                                     <span className="flex items-center gap-1.5">
-                                        <i className="w-2.5 h-2.5 rounded-[2px] bg-[#19642d] inline-block shadow-sm"></i>
+                                        <i className="w-2.5 h-2.5 rounded-none bg-[#19642d] inline-block shadow-sm"></i>
                                         <span>Partial Familiarity</span>
                                     </span>
                                 </div>
@@ -1547,8 +1517,8 @@ const PlayerDetailsModal = ({ player, players = [], onClose, onUpdate, onSelectP
                                     onTouchStart={(e) => handleTouchStart(e, 'position')}
                                     onTouchEnd={handleTouchEnd}
                                     onTouchMove={handleTouchMove}
-                                    className="relative w-full max-w-[180px] aspect-[180/230] bg-[#080a0e] border border-white/10 shadow-2xl rounded-xl overflow-hidden cursor-context-menu select-none active:scale-[0.99] transition-all"
-                                    title="Click any position to cycle (Full → Partial → Off) • Right click to edit"
+                                    className="relative w-full max-w-[180px] aspect-[180/230] bg-[#080a0e] border border-white/10 shadow-2xl rounded-none overflow-hidden cursor-context-menu select-none transition-all"
+                                    title="Right click or hold to edit positions"
                                 >
                                     {(() => {
                                         const mainPos = (formData.position || player.position || '').trim().toUpperCase();
@@ -1605,12 +1575,8 @@ const PlayerDetailsModal = ({ player, players = [], onClose, onUpdate, onSelectP
                                                         <div
                                                             key={z.pos}
                                                             style={z.style}
-                                                            onClick={(e) => {
-                                                                e.stopPropagation();
-                                                                handleTogglePosition(z.pos);
-                                                            }}
                                                             title={`${z.pos} • ${isFull ? 'Full Familiarity' : isPartial ? 'Partial Familiarity' : 'Unfamiliar'}`}
-                                                            className={`absolute z-[1] border border-black flex items-center justify-center transition-colors cursor-pointer group/zone ${bg}`}
+                                                            className={`absolute z-[1] border border-black flex items-center justify-center transition-colors group/zone ${bg}`}
                                                         >
                                                             <span className="text-[9px] font-black font-mono tracking-tight opacity-0 group-hover/zone:opacity-95 transition-opacity select-none text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
                                                                 {z.pos}
@@ -1629,6 +1595,36 @@ const PlayerDetailsModal = ({ player, players = [], onClose, onUpdate, onSelectP
                                         );
                                     })()}
                                 </div>
+                            </div>
+
+                            {/* Detailed List Header (Technical Specs) */}
+                            <div className="flex items-center gap-3 mt-6 shrink-0">
+                                <div className="h-[1px] flex-1 bg-gradient-to-r from-transparent to-white/10"></div>
+                                <span className="text-[8px] font-black uppercase tracking-[0.4em] text-white/20 whitespace-nowrap">Technical Specs</span>
+                                <div className="h-[1px] flex-1 bg-gradient-to-l from-transparent to-white/10"></div>
+                            </div>
+
+                            <div className="flex flex-wrap gap-2 pt-2">
+                                {[
+                                    { label: 'Player ID', value: formData.playerId || formData.pesdb_id, mono: true },
+                                    { label: 'Form', value: formData['Form'] || 'Standard', highlight: true },
+                                    { label: 'Weak Foot Usage', value: formData['Weak Foot Usage'] },
+                                    { label: 'Weak Foot Accuracy', value: formData['Weak Foot Accuracy'] },
+                                    { label: 'Injury Resistance', value: formData['Injury Resistance'] },
+                                    { label: 'Featured Pack', value: formData['Featured Players'], blue: true },
+                                    { label: 'Date Added', value: (() => { const d = parseEfDate(formData['Date Added']); return d ? d.toLocaleDateString() : 'Unknown'; })() },
+                                    { label: 'Uploaded', value: formData.createdAt ? new Date(formData.createdAt).toLocaleDateString() : 'N/A', dim: true }
+                                ].map((item, i) => (
+                                    <div key={i} className="flex items-center h-[26px] gap-1.5 px-[10px] bg-white/[0.03] border border-white/10 rounded-md transition-all font-inter text-[13px] font-medium tracking-tight hover:bg-white/[0.08]">
+                                        <span className="text-white/40">{item.label}:</span>
+                                        <span className={`font-semibold ${item.mono ? 'font-mono text-[12px]' : ''} ${item.highlight ? 'text-ef-accent' :
+                                            item.blue ? 'text-ef-blue' :
+                                                'text-white'
+                                            }`}>
+                                            {item.value || '-'}
+                                        </span>
+                                    </div>
+                                ))}
                             </div>
                         </div>
                     </div>

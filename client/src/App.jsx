@@ -46,6 +46,7 @@ const RandomChooser = lazy(() => import('./pages/RandomChooser'));
 const BuildsPage = lazy(() => import('./pages/BuildsPage'));
 const ExtensionsPage = lazy(() => import('./pages/ExtensionsPage'));
 const UpdateScrappings = lazy(() => import('./pages/UpdateScrappings'));
+const POTWRanker = lazy(() => import('./pages/POTWRanker'));
 
 const parseEfDate = (dateStr) => {
   if (!dateStr) return null;
@@ -105,7 +106,13 @@ function App() {
   // App Preferences
   const [settings, setSettings] = useState(() => {
     const saved = localStorage.getItem('ef-squad-settings');
-    return saved ? JSON.parse(saved) : {
+    let parsed = {};
+    try {
+      parsed = saved ? JSON.parse(saved) : {};
+    } catch {
+      parsed = {};
+    }
+    return {
       cardSize: 'sm',
       showLabels: true,
       showRatings: false,
@@ -126,6 +133,7 @@ function App() {
       showDetailsRatings: true,
       showDetailsClubBadge: true,
       showDetailsNationBadge: true,
+      ...parsed,
       cardCornerStyle: 'sharp',
       cardHudStyle: 'default'
     };
@@ -2209,7 +2217,7 @@ function App() {
           className={`
           transition-all duration-500 ease-in-out
           ${isSidebarOpen ? 'md:ml-[200px] md:w-[calc(100%-200px)] ml-0 w-full' : 'ml-0 w-full'}
-          min-h-screen ${view === 'settings' ? 'pt-44 md:pt-24 p-0' : (view === 'compare' || view === 'random-chooser' || view === 'screenshots' || view === 'quick-links' || view === 'profile-stats' || view === 'brochure') ? 'pt-32 md:pt-20 p-3 md:p-8' : 'pt-48 md:pt-28 p-3 md:p-8'}
+          min-h-screen ${view === 'settings' ? 'pt-32 md:pt-24 p-0' : (view === 'compare' || view === 'random-chooser' || view === 'screenshots' || view === 'quick-links' || view === 'profile-stats' || view === 'brochure' || view === 'potw-ranker') ? 'pt-32 md:pt-20 p-3 md:p-8' : 'pt-32 md:pt-28 p-3 md:p-8'}
         `}
         >
           {view === 'settings' && (
@@ -3882,6 +3890,17 @@ function App() {
                     showConfirm={showConfirm}
                     onBack={() => setView('list')}
                     settings={settings}
+                  />
+                )}
+
+                {view === 'potw-ranker' && (
+                  <POTWRanker
+                    players={enrichedPlayers}
+                    onPlayerClick={setSelectedPlayer}
+                    settings={settings}
+                    user={user}
+                    isSidebarOpen={isSidebarOpen}
+                    onBack={() => setView('list')}
                   />
                 )}
               </>

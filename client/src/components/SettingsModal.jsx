@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { lookupPlaystyles, updatePlayerPlaystyle } from '../services/playerService';
 import { STAT_OPTIONS } from '../constants';
 import { RectangleVertical, Settings, Tag, Construction  } from 'lucide-react';
 
@@ -7,8 +6,6 @@ const SettingsModal = ({ onClose, settings, setSettings, user, players, setPlaye
     const sizeMap = ['mini', 'xs', 'sm', 'md', 'lg'];
     const [activeTab, setActiveTab] = useState('card'); // 'general', 'card', 'branding', 'maintenance'
     const [isDragging, setIsDragging] = useState(false);
-    const [isFixing, setIsFixing] = useState(false);
-    const [fixProgress, setFixProgress] = useState(0);
     const [isGenerating, setIsGenerating] = useState(false);
     const [genProgress, setGenProgress] = useState(0);
 
@@ -53,56 +50,6 @@ const SettingsModal = ({ onClose, settings, setSettings, user, players, setPlaye
         setSettings(prev => ({ ...prev, [key]: !prev[key] }));
     };
 
-    const handleFixPlaystyles = async () => {
-        if (!user || isFixing) return;
-
-        const playersToFix = players.filter(p => !p.playstyle || p.playstyle === 'None');
-        if (playersToFix.length === 0) {
-            alert('Your squad is already up to date!');
-            return;
-        }
-
-        setIsFixing(true);
-        setFixProgress(0);
-
-        try {
-            const results = await lookupPlaystyles(playersToFix.map(p => ({
-                id: p._id,
-                name: p.name,
-                position: p.position
-            })));
-
-            const validResults = results.filter(r => r.playstyle);
-
-            if (validResults.length === 0) {
-                alert('Could not find matches for missing playstyles.');
-                setIsFixing(false);
-                return;
-            }
-
-            let updatedCount = 0;
-            const updatedPlayers = [...players];
-
-            for (const res of validResults) {
-                await updatePlayerPlaystyle(user.uid, res.id, res.playstyle);
-                const idx = updatedPlayers.findIndex(p => p._id === res.id);
-                if (idx !== -1) {
-                    updatedPlayers[idx] = { ...updatedPlayers[idx], playstyle: res.playstyle };
-                }
-                updatedCount++;
-                setFixProgress(Math.round((updatedCount / validResults.length) * 100));
-            }
-
-            setPlayers(updatedPlayers);
-            alert(`Successfully updated ${updatedCount} player playstyles!`);
-        } catch (err) {
-            console.error(err);
-            alert('An error occurred during the fix process.');
-        } finally {
-            setIsFixing(false);
-            setFixProgress(0);
-        }
-    };
 
     const handleGenerateSource2 = async () => {
         if (!user || isGenerating) return;
@@ -249,41 +196,6 @@ const SettingsModal = ({ onClose, settings, setSettings, user, players, setPlaye
                                 </div>
                             </section>
 
-                            <section className="space-y-4 pt-6 border-t border-white/5">
-                                <h4 className="text-sm font-black text-ef-blue uppercase tracking-widest pl-1">Card Corner Style</h4>
-                                <div className="bg-[#111111] p-4 rounded-2xl border border-white/10 flex items-center gap-2">
-                                    <button
-                                        onClick={() => setSettings(prev => ({ ...prev, cardCornerStyle: 'rounded' }))}
-                                        className={`flex-1 py-3 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${settings.cardCornerStyle === 'rounded' ? 'bg-ef-blue text-white' : 'bg-white/5 text-white/40 hover:bg-white/10'}`}
-                                    >
-                                        Rounded
-                                    </button>
-                                    <button
-                                        onClick={() => setSettings(prev => ({ ...prev, cardCornerStyle: 'sharp' }))}
-                                        className={`flex-1 py-3 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${settings.cardCornerStyle === 'sharp' ? 'bg-white text-black' : 'bg-white/5 text-white/40 hover:bg-white/10'}`}
-                                    >
-                                        Sharp
-                                    </button>
-                                </div>
-                            </section>
-
-                            <section className="space-y-4 pt-6 border-t border-white/5">
-                                <h4 className="text-sm font-black text-ef-accent uppercase tracking-widest pl-1">HUD Design Style</h4>
-                                <div className="bg-[#111111] p-4 rounded-2xl border border-white/10 flex items-center gap-2">
-                                    <button
-                                        onClick={() => setSettings(prev => ({ ...prev, cardHudStyle: 'default' }))}
-                                        className={`flex-1 py-3 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${settings.cardHudStyle === 'default' ? 'bg-ef-accent text-ef-dark' : 'bg-white/5 text-white/40 hover:bg-white/10'}`}
-                                    >
-                                        Default
-                                    </button>
-                                    <button
-                                        onClick={() => setSettings(prev => ({ ...prev, cardHudStyle: 'efootball' }))}
-                                        className={`flex-1 py-3 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${settings.cardHudStyle === 'efootball' ? 'bg-blue-600 text-white' : 'bg-white/5 text-white/40 hover:bg-white/10'}`}
-                                    >
-                                        eFootball
-                                    </button>
-                                </div>
-                            </section>
 
                             <section className="space-y-4 pt-6 border-t border-white/5">
                                 <p className="text-[8px] font-bold text-ef-blue uppercase tracking-[0.3em] mb-4">Player Details Card Aesthetics</p>
@@ -484,35 +396,6 @@ const SettingsModal = ({ onClose, settings, setSettings, user, players, setPlaye
 
                     {activeTab === 'maintenance' && (
                         <div className="animate-fade-in space-y-6">
-                            <section className="space-y-4">
-                                <h4 className="text-sm font-black text-white/40 uppercase tracking-widest pl-1">Database Repair</h4>
-                                <div className="bg-[#111111] p-8 rounded-[2rem] border border-white/10 space-y-8 flex flex-col items-center text-center">
-                                    <div className="space-y-2">
-                                        <h5 className="text-[11px] font-black text-white uppercase tracking-widest">Playstyle Auto-Fix</h5>
-                                        <p className="text-[8px] font-bold text-white/30 uppercase leading-relaxed max-w-[280px]">
-                                            Scans 11,000+ players in the master database
-                                            to Fill missing "None" playstyles in your squad.
-                                        </p>
-                                    </div>
-
-                                    <div className="w-full max-w-[200px] flex flex-col gap-4">
-                                        <button
-                                            onClick={handleFixPlaystyles}
-                                            disabled={isFixing}
-                                            className={`w-full py-4 rounded-2xl font-black text-[10px] uppercase tracking-[0.2em] transition-all shadow-xl ${isFixing ? 'bg-white/10 text-white/20' : 'bg-white/20 text-white border border-white/20 hover:bg-white/30'}`}
-                                        >
-                                            {isFixing ? `FIXING... ${fixProgress}%` : 'START REPAIR'}
-                                        </button>
-
-                                        <div className="flex items-center justify-between px-2">
-                                            <span className="text-[8px] font-black text-white/20 uppercase tracking-widest">Pending:</span>
-                                            <span className="text-[8px] font-black text-white uppercase tracking-widest">
-                                                {players.filter(p => !p.playstyle || p.playstyle === 'None').length} PLAYERS
-                                            </span>
-                                        </div>
-                                    </div>
-                                </div>
-                            </section>
 
                             <section className="space-y-4">
                                 <h4 className="text-sm font-black text-white/40 uppercase tracking-widest pl-1">Media Generation</h4>

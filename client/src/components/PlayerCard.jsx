@@ -29,7 +29,7 @@ const PlayerCard = memo(({ player, players = [], isSelectionMode, isSelected, on
         return (
             <div
                 onClick={() => isSelectionMode && onToggleSelect(player._id)}
-                className={`group relative overflow-hidden transition-all duration-300 ${settings?.cardCornerStyle === 'sharp' ? 'rounded-none' : 'rounded-lg'} border-2 w-full aspect-[10/9]
+                className={`group relative overflow-hidden transition-all duration-300 rounded-none border-2 w-full aspect-[10/9]
                     ${isSelected ? 'opacity-20 grayscale border-white/5' : `border-ef-accent hover:border-ef-accent hover:scale-105 hover:shadow-[0_0_25px_rgba(0,255,136,0.3)]`}
                     bg-black/80 cursor-pointer
                 `}
@@ -42,7 +42,7 @@ const PlayerCard = memo(({ player, players = [], isSelectionMode, isSelected, on
 
                 {/* Rating HUD */}
                 {settings?.showRatings !== false && (
-                    <div className={`absolute bottom-0 right-0 z-20 bg-black/95 px-1.5 py-0.5 ${settings?.cardCornerStyle === 'sharp' ? 'rounded-none' : 'rounded-tl-[10px]'} border-l border-t border-white/10`}>
+                    <div className="absolute bottom-0 right-0 z-20 bg-black/95 px-1.5 py-0.5 rounded-none border-l border-t border-white/10">
                         <span className={`text-[12px] font-black text-[#00FF88] italic leading-none`}>
                             {player.rating || 0}
                         </span>
@@ -51,7 +51,7 @@ const PlayerCard = memo(({ player, players = [], isSelectionMode, isSelected, on
 
                 {/* Position HUD */}
                 {settings?.showPosition !== false && (
-                    <div className={`absolute top-0 left-0 z-20 bg-black/95 px-1.5 py-0.5 ${settings?.cardCornerStyle === 'sharp' ? 'rounded-none' : 'rounded-br-[10px]'} border-r border-b border-white/10`}>
+                    <div className="absolute top-0 left-0 z-20 bg-black/95 px-1.5 py-0.5 rounded-none border-r border-b border-white/10">
                         <span className={`text-[10px] font-black text-ef-accent italic uppercase tracking-tighter`}>
                             {role || player.position}
                         </span>
@@ -67,7 +67,7 @@ const PlayerCard = memo(({ player, players = [], isSelectionMode, isSelected, on
 
                 {/* Secondary Position Match Indicator */}
                 {secondaryMatch && !isSelectionMode && (
-                    <div className={`absolute top-0 right-0 z-20 bg-black/80 backdrop-blur-md ${settings?.cardCornerStyle === 'sharp' ? 'rounded-none' : 'rounded-bl-[10px]'} border-l border-b border-white/10 shadow-lg px-2 py-0.5`}>
+                    <div className="absolute top-0 right-0 z-20 bg-black/80 backdrop-blur-md rounded-none border-l border-b border-white/10 shadow-lg px-2 py-0.5">
                         <span className="text-[10px] font-black text-ef-accent italic uppercase tracking-tighter leading-none pulse-ef">
                             {secondaryMatch}
                         </span>
@@ -92,7 +92,7 @@ const PlayerCard = memo(({ player, players = [], isSelectionMode, isSelected, on
     return (
         <div
             onClick={() => isSelectionMode && onToggleSelect(player._id)}
-            className={`group relative aspect-[7/10] ${settings?.cardCornerStyle === 'sharp' ? 'rounded-none' : 'rounded-2xl'} overflow-hidden transition-all duration-500 cursor-pointer border-t border-l border-white/20 outline outline-1 outline-ef-accent/10 -outline-offset-1
+            className={`group relative aspect-[7/10] rounded-none overflow-hidden transition-all duration-500 cursor-pointer border-t border-l border-white/20 outline outline-1 outline-ef-accent/10 -outline-offset-1
             ${getCardColor(player.cardType)} 
             ${isEco ? 'shadow-lg' : 'shadow-2xl'}
             ${isSelected ? 'outline-4 outline-ef-accent outline-offset-[-4px] scale-95 shadow-[0_0_30px_rgba(100,255,100,0.4)]' : 'hover:scale-[1.02] hover:-translate-y-1'}
@@ -188,7 +188,7 @@ const PlayerCard = memo(({ player, players = [], isSelectionMode, isSelected, on
                     </div>
                 ) : (
                     /* Default Style HUD */
-                    <div className={`absolute top-0 left-0 z-20 flex flex-col items-start bg-transparent ${settings?.cardCornerStyle === 'sharp' ? 'rounded-none' : 'rounded-br-[13px]'} border-r border-b border-white/5 w-[44px] overflow-hidden`}>
+                    <div className="absolute top-0 left-0 z-20 flex flex-col items-start bg-transparent rounded-none border-r border-b border-white/5 w-[44px] overflow-hidden">
                         {/* Console Box for Rating/Position */}
                         {(settings?.showRatings !== false || settings?.showPosition !== false) && (
                         <div className="w-full py-1 flex flex-col items-center justify-center border-b border-white/5">

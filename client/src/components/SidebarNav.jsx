@@ -18,7 +18,8 @@ import {
     Shuffle,
     Wrench,
     Puzzle,
-    RefreshCw
+    RefreshCw,
+    Flame
 } from 'lucide-react';
 
 const SidebarNav = ({
@@ -48,6 +49,12 @@ const SidebarNav = ({
             icon: Trophy,
             onClick: () => { setView('leaderboard'); },
             view: 'leaderboard'
+        },
+        {
+            label: 'POTW ranker',
+            icon: Flame,
+            onClick: () => { setView('potw-ranker'); },
+            view: 'potw-ranker'
         },
         {
             label: 'Tactics',

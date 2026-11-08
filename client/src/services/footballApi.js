@@ -80,6 +80,21 @@ const loadPlayers = async (searchQuery = '') => {
     }
 };
 
+// Export loadPlayers for direct access
+export { loadPlayers };
+
+/**
+ * Fetch all POTW players from the database
+ */
+export const getPotwDatabasePlayers = async () => {
+    const all = await loadPlayers();
+    return all.filter(p => {
+        const ct = String(p.card_type || p.cardType || '').toUpperCase();
+        const fp = String(p['Featured Players'] || p.featuredPlayers || p.featuredPack || '').toUpperCase();
+        return ct === 'POTW' || ct.includes('POTW') || fp.includes('POTW');
+    });
+};
+
 // Helper to load leagues data lazily
 const loadLeagues = async () => {
     if (cachedLeagues) return cachedLeagues;
