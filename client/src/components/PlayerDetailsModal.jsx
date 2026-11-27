@@ -9,6 +9,8 @@ import { ChartSpline, Settings } from 'lucide-react';
 import { DualPlaystyles } from './DualPlaystyles';
 import { PlaystylePopup } from './PlaystylePopup';
 import { PlayerProgressionTab } from './PlayerProgressionTab';
+import { calculateBoostedOverallRating } from '../utils/progression';
+import { getActiveManagerId, getManagers } from '../services/managerService';
 
 const parseEfDate = (dateStr) => {
     if (!dateStr) return null;
@@ -77,6 +79,47 @@ const PlayerDetailsModal = ({ player, players = [], onClose, onUpdate, onSelectP
     const [tagInput, setTagInput] = useState('');
     const [isFilterDropdownOpen, setIsFilterDropdownOpen] = useState(false);
     const filterDropdownRef = useRef(null);
+
+    // Live Progression & Boosted Rating State
+    const [liveProgressionRating, setLiveProgressionRating] = useState(null);
+    const [managerUpdateCount, setManagerUpdateCount] = useState(0);
+
+    useEffect(() => {
+        setLiveProgressionRating(null);
+    }, [player?.id, player?.pesdb_id, player?._id]);
+
+    useEffect(() => {
+        const handleMgrUpdate = () => setManagerUpdateCount(c => c + 1);
+        window.addEventListener('ef-managers-updated', handleMgrUpdate);
+        window.addEventListener('ef-active-manager-updated', handleMgrUpdate);
+        return () => {
+            window.removeEventListener('ef-managers-updated', handleMgrUpdate);
+            window.removeEventListener('ef-active-manager-updated', handleMgrUpdate);
+        };
+    }, []);
+
+    const boostedRating = useMemo(() => {
+        if (liveProgressionRating) return liveProgressionRating;
+        const activeMgrId = getActiveManagerId();
+        const managers = getManagers();
+        const activeMgr = managers.find(m => m.id === activeMgrId);
+        let managerProf = 88;
+        let managerBoosters = [];
+        if (activeMgr) {
+            if (activeMgr.playstyles) {
+                const ratings = Object.values(activeMgr.playstyles).map(Number).filter(r => !isNaN(r));
+                if (ratings.length > 0) managerProf = Math.max(...ratings);
+            }
+            if (activeMgr.boosters) {
+                managerBoosters = activeMgr.boosters;
+            }
+        }
+        const calculated = calculateBoostedOverallRating(player || formData, {
+            managerProficiency: managerProf,
+            managerBoosters
+        });
+        return calculated || formData.rating;
+    }, [player, formData, liveProgressionRating, managerUpdateCount]);
 
     const [modalPage, setModalPage] = useState(initialModalPage); // 0: Overview, 1: Comparison, 2: Skills, 3: Builds, 4: Versions
     const [versions, setVersions] = useState([]);
@@ -1291,9 +1334,9 @@ const PlayerDetailsModal = ({ player, players = [], onClose, onUpdate, onSelectP
                                 onTouchEnd={handleTouchEnd}
                                 onTouchMove={handleTouchMove}
                                 className="text-2xl md:text-3xl font-black text-ef-accent font-mono bg-ef-accent/10 px-2 py-0.5 rounded-lg border border-ef-accent/20 cursor-context-menu select-none transition-all active:scale-95 focus:outline-none"
-                                title="Right click or hold to edit rating"
+                                title="Boosted Rating (Max + Manager + Boosters) • Right click or hold to edit"
                             >
-                                {formData.rating}
+                                {boostedRating || formData.rating}
                             </button>
                         </h1>
                         <div className="flex items-center gap-2.5">
@@ -1648,9 +1691,9 @@ const PlayerDetailsModal = ({ player, players = [], onClose, onUpdate, onSelectP
                                                 onTouchEnd={handleTouchEnd}
                                                 onTouchMove={handleTouchMove}
                                                 className="text-2xl md:text-3xl font-black text-ef-accent font-mono bg-ef-accent/10 px-2 py-0.5 rounded-lg border border-ef-accent/20 cursor-context-menu select-none transition-all active:scale-95 focus:outline-none"
-                                                title="Right click or hold to edit rating"
+                                                title="Boosted Rating (Max + Manager + Boosters) • Right click or hold to edit"
                                             >
-                                                {formData.rating}
+                                                {boostedRating || formData.rating}
                                             </button>
                                         </h1>
                                         <div className="flex items-center gap-2.5 mt-1.5">
@@ -2476,7 +2519,7 @@ const PlayerDetailsModal = ({ player, players = [], onClose, onUpdate, onSelectP
 
                                         {/* Page 2: Progression Tab (efHUB Style) */}
                                         <div className={`flex-1 flex flex-col transition-opacity duration-150 md:overflow-y-auto no-scrollbar ${modalPage === 'progression' ? 'opacity-100 relative' : 'opacity-0 pointer-events-none absolute inset-0'} `}>
-                                            <PlayerProgressionTab player={player} userId={userId} />
+                                            <PlayerProgressionTab player={player} userId={userId} onOverallChange={setLiveProgressionRating} />
                                         </div>
 
                                         {/* Page 1: Analytics / Comparison Graph */}

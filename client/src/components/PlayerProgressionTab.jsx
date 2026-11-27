@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { X, Search, User } from 'lucide-react';
 import {
     POSITION_LIST,
     POSITION_MAP,
@@ -38,7 +39,7 @@ const getProgressionIcon = (key) => {
     return `https://efhub.com/icons/progression/${filenameMap[key] || (key + '.png')}`;
 };
 
-export const PlayerProgressionTab = ({ player, userId }) => {
+export const PlayerProgressionTab = ({ player, userId, onOverallChange }) => {
     // Determine player's primary position index
     const defaultPosIndex = useMemo(() => {
         if (!player) return 12;
@@ -51,8 +52,7 @@ export const PlayerProgressionTab = ({ player, userId }) => {
     const [managerProficiency, setManagerProficiency] = useState(88);
     const [managerPlayingStyle, setManagerPlayingStyle] = useState('Quick Counter - 90');
     
-    // Manager Switch & Custom Chooser
-    const [managerBoostEnabled, setManagerBoostEnabled] = useState(true);
+    // Manager Chooser
     const [managersList, setManagersList] = useState(() => getManagers());
     const [selectedManagerId, setSelectedManagerId] = useState(() => getActiveManagerId());
     const [selectedPlaystyle, setSelectedPlaystyle] = useState('');
@@ -188,6 +188,16 @@ export const PlayerProgressionTab = ({ player, userId }) => {
     const [isBoosterModalOpen, setIsBoosterModalOpen] = useState(false);
     const [boosterSearchQuery, setBoosterSearchQuery] = useState('');
 
+    // Manager Modal State
+    const [isManagerModalOpen, setIsManagerModalOpen] = useState(false);
+    const [managerSearchQuery, setManagerSearchQuery] = useState('');
+
+    const filteredManagersList = useMemo(() => {
+        if (!managerSearchQuery.trim()) return managersList;
+        const q = managerSearchQuery.toLowerCase();
+        return managersList.filter(m => m.name && m.name.toLowerCase().includes(q));
+    }, [managersList, managerSearchQuery]);
+
     useEffect(() => {
         setSelectedSecondBoosterId(defaultBooster2 ? 'default' : null);
         setActiveBoosterSlots({
@@ -198,16 +208,17 @@ export const PlayerProgressionTab = ({ player, userId }) => {
         setBoosterSearchQuery('');
     }, [player, defaultBooster2]);
 
-    // Close booster modal on Escape key
+    // Close modals on Escape key
     useEffect(() => {
         const handleKeyDown = (e) => {
-            if (e.key === 'Escape' && isBoosterModalOpen) {
-                setIsBoosterModalOpen(false);
+            if (e.key === 'Escape') {
+                if (isBoosterModalOpen) setIsBoosterModalOpen(false);
+                if (isManagerModalOpen) setIsManagerModalOpen(false);
             }
         };
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [isBoosterModalOpen]);
+    }, [isBoosterModalOpen, isManagerModalOpen]);
 
     const booster2 = useMemo(() => {
         if (!selectedSecondBoosterId || selectedSecondBoosterId === 'none') {
@@ -418,9 +429,9 @@ export const PlayerProgressionTab = ({ player, userId }) => {
         // 2. Start stats from trained stats (capped at 99)
         const stats = { ...trainedStats };
 
-        // 3. Add manager boost if managerBoostEnabled AND (managerProficiency > 70 || mode === 'boosted')
+        // 3. Add manager boost if (managerProficiency > 70 || mode === 'boosted')
         // In eFHUB / Konami engine, manager boost is capped at 99
-        if (managerBoostEnabled && (managerProficiency > 70 || mode === 'boosted')) {
+        if (managerProficiency > 70 || mode === 'boosted') {
             const boosted = applyManagerBoost(stats, managerProficiency);
             Object.keys(boosted).forEach(st => {
                 stats[st] = Math.min(99, boosted[st]);
@@ -445,8 +456,8 @@ export const PlayerProgressionTab = ({ player, userId }) => {
             });
         }
 
-        // 5. Add Manager Boosters (e.g. Tackling +1, Low Pass +1) if manager boost is enabled
-        if (managerBoostEnabled && selectedManager?.boosters?.length > 0) {
+        // 5. Add Manager Boosters (e.g. Tackling +1, Low Pass +1)
+        if (selectedManager?.boosters?.length > 0) {
             selectedManager.boosters.forEach(b => {
                 if (b.stat && b.value) {
                     if (stats[b.stat] !== undefined) {
@@ -457,7 +468,7 @@ export const PlayerProgressionTab = ({ player, userId }) => {
         }
 
         return stats;
-    }, [player, catKeys, catDefs, allocations, mode, activeBoosterSlots, managerBoostEnabled, managerProficiency, effectiveBoosters, selectedManager]);
+    }, [player, catKeys, catDefs, allocations, mode, activeBoosterSlots, managerProficiency, effectiveBoosters, selectedManager]);
 
     // Live Overall Rating calculation
     const currentRawOvr = useMemo(() => {
@@ -467,6 +478,12 @@ export const PlayerProgressionTab = ({ player, userId }) => {
     const currentRoundedOvr = useMemo(() => {
         return Math.floor(currentRawOvr);
     }, [currentRawOvr]);
+
+    useEffect(() => {
+        if (onOverallChange && currentRoundedOvr) {
+            onOverallChange(currentRoundedOvr);
+        }
+    }, [currentRoundedOvr, onOverallChange]);
 
     // Physique & Physics data
     const physique = useMemo(() => {
@@ -747,87 +764,33 @@ export const PlayerProgressionTab = ({ player, userId }) => {
 
                     {/* Manager & Booster Controls */}
                     <div className="bg-[#121318] border border-white/10 rounded-2xl p-4 flex flex-col gap-3.5 shadow-xl">
-                        {/* Header with Title, Boost info & Manager Switch (ON/OFF) */}
+                        {/* Header with Title & Boost info */}
                         <div className="flex items-center justify-between border-b border-white/10 pb-2.5">
-                            <div className="flex items-center gap-2">
-                                <span className="text-[11px] font-black uppercase tracking-wider text-white/60">
-                                    Manager Proficiency
-                                </span>
-                                <span className={`text-[9px] font-mono font-bold px-1.5 py-0.5 rounded ${
-                                    managerBoostEnabled
-                                        ? 'bg-cyan-500/20 text-cyan-400 border border-cyan-500/30'
-                                        : 'bg-white/5 text-white/40 border border-white/10'
-                                }`}>
-                                    {managerBoostEnabled ? 'ON' : 'OFF'}
-                                </span>
-                            </div>
+                            <span className="text-[11px] font-black uppercase tracking-wider text-white/60">
+                                Manager Proficiency
+                            </span>
                             
-                            <div className="flex items-center gap-3">
-                                <span className="text-[10px] text-ef-accent font-mono font-bold">
-                                    {!managerBoostEnabled
-                                        ? 'Boost Off (0)'
-                                        : managerProficiency >= 88
-                                            ? '+1 to +3 Stat Boost'
-                                            : managerProficiency >= 85
-                                                ? '+1 to +2 Stat Boost'
-                                                : managerProficiency > 70
-                                                    ? '+1 Stat Boost'
-                                                    : 'No Boost (70)'}
-                                </span>
-
-                                {/* Manager Switch (ON / OFF) */}
-                                <button
-                                    type="button"
-                                    onClick={() => setManagerBoostEnabled(prev => !prev)}
-                                    className={`relative inline-flex h-5 w-10 items-center rounded-full transition-colors focus:outline-none ${
-                                        managerBoostEnabled ? 'bg-cyan-500 shadow-md shadow-cyan-500/30' : 'bg-white/15'
-                                    }`}
-                                    title={managerBoostEnabled ? 'Turn Manager Boost OFF' : 'Turn Manager Boost ON'}
-                                >
-                                    <span
-                                        className={`inline-block h-3.5 w-3.5 transform rounded-full transition-transform ${
-                                            managerBoostEnabled ? 'translate-x-5.5 bg-black' : 'translate-x-1 bg-white/70'
-                                        }`}
-                                    />
-                                </button>
-                            </div>
+                            <span className="text-[10px] text-ef-accent font-mono font-bold">
+                                {managerProficiency >= 88
+                                    ? '+1 to +3 Stat Boost'
+                                    : managerProficiency >= 85
+                                        ? '+1 to +2 Stat Boost'
+                                        : managerProficiency > 70
+                                            ? '+1 Stat Boost'
+                                            : 'No Boost (70)'}
+                            </span>
                         </div>
 
-                        {/* Manager Chooser Dropdown */}
-                        <div className="flex flex-col gap-1.5">
-                            <div className="flex items-center justify-between">
-                                <label className="text-[10px] font-bold text-white/50 uppercase tracking-wider">
-                                    Select Manager
-                                </label>
-                                {selectedManager && (
-                                    <button
-                                        type="button"
-                                        onClick={() => handleSelectManager('')}
-                                        className="text-[10px] text-white/40 hover:text-white"
-                                    >
-                                        Clear Manager
-                                    </button>
-                                )}
-                            </div>
-                            <select
-                                value={selectedManagerId}
-                                onChange={(e) => handleSelectManager(e.target.value)}
-                                className="w-full bg-[#161824] border border-white/10 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-500 transition-colors cursor-pointer"
-                            >
-                                <option value="">Manual / Custom Manager</option>
-                                {managersList.map((m) => (
-                                    <option key={m.id} value={m.id}>
-                                        {m.name} {m.id === getActiveManagerId() ? '★ (Active)' : ''} {m.boosters?.length > 0 ? `(${m.boosters.map(b => `${b.label || b.stat} +${b.value}`).join(', ')})` : ''}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
-
-                        {/* Manager Card Preview & Playstyle Chooser */}
+                        {/* Manager Card Preview & Playstyle Chooser (Click to Change Manager) */}
                         {selectedManager ? (
                             <div className="flex flex-col gap-2.5 p-3 bg-white/[0.03] border border-white/5 rounded-xl">
                                 <div className="flex items-center gap-3">
-                                    <div className="w-11 h-11 rounded-xl bg-[#1c2030] border border-white/10 overflow-hidden flex items-center justify-center flex-shrink-0">
+                                    {/* Clickable Manager Pic */}
+                                    <div
+                                        onClick={() => setIsManagerModalOpen(true)}
+                                        title="Click to change manager"
+                                        className="relative group w-12 h-12 rounded-xl bg-[#1c2030] border-2 border-cyan-400/50 hover:border-cyan-400 overflow-hidden flex items-center justify-center flex-shrink-0 transition-all hover:scale-105 active:scale-95 shadow-md cursor-pointer"
+                                    >
                                         {selectedManager.image ? (
                                             <img
                                                 src={selectedManager.image}
@@ -836,14 +799,22 @@ export const PlayerProgressionTab = ({ player, userId }) => {
                                                 onError={(e) => { e.target.style.display = 'none'; }}
                                             />
                                         ) : (
-                                            <span className="text-lg">👔</span>
+                                            <span className="text-xl">👔</span>
                                         )}
+                                        <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                                            <span className="text-[9px] font-black text-cyan-300 uppercase">Change</span>
+                                        </div>
                                     </div>
                                     <div className="flex flex-col flex-1 min-w-0">
                                         <div className="flex items-center justify-between">
-                                            <span className="text-xs font-black text-white truncate">
-                                                {selectedManager.name}
-                                            </span>
+                                            <button
+                                                type="button"
+                                                onClick={() => setIsManagerModalOpen(true)}
+                                                className="text-xs font-black text-white hover:text-cyan-400 transition-colors truncate text-left cursor-pointer flex items-center gap-1.5 group"
+                                            >
+                                                <span className="truncate">{selectedManager.name}</span>
+                                                <span className="text-[9px] text-white/40 group-hover:text-cyan-400">⇄</span>
+                                            </button>
                                             <div className="px-2 py-0.5 rounded-lg bg-cyan-500/10 border border-cyan-500/20 text-cyan-400 text-xs font-mono font-black">
                                                 {managerProficiency}
                                             </div>
@@ -879,7 +850,7 @@ export const PlayerProgressionTab = ({ player, userId }) => {
                                                     key={style}
                                                     type="button"
                                                     onClick={() => handleSelectPlaystyle(style)}
-                                                    className={`px-2 py-1.5 rounded-lg text-left flex items-center justify-between border transition-all text-xs ${
+                                                    className={`px-2 py-1.5 rounded-lg text-left flex items-center justify-between border transition-all text-xs cursor-pointer ${
                                                         selectedPlaystyle === style
                                                             ? 'bg-cyan-500/20 border-cyan-500/60 text-cyan-300 font-bold shadow-sm'
                                                             : 'bg-white/5 border-white/5 text-white/60 hover:bg-white/10 hover:text-white'
@@ -895,31 +866,40 @@ export const PlayerProgressionTab = ({ player, userId }) => {
                                 </div>
                             </div>
                         ) : (
-                            /* Generic Manager Level Preview */
-                            <div className="flex items-center gap-3 p-3 bg-white/[0.03] border border-white/5 rounded-xl">
-                                <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-ef-blue/30 to-purple-600/30 border border-white/10 flex items-center justify-center text-lg">
+                            /* Generic Manager Level Preview (Click to Choose Manager) */
+                            <div
+                                onClick={() => setIsManagerModalOpen(true)}
+                                className="flex items-center gap-3 p-3 bg-white/[0.03] border border-white/5 hover:border-cyan-500/40 rounded-xl cursor-pointer transition-all group"
+                                title="Click to choose a manager"
+                            >
+                                <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-ef-blue/30 to-purple-600/30 border border-white/10 group-hover:border-cyan-400/50 flex items-center justify-center text-xl flex-shrink-0 transition-transform group-hover:scale-105">
                                     👔
                                 </div>
                                 <div className="flex flex-col flex-1 min-w-0">
-                                    <span className="text-xs font-black text-white truncate">Manual Manager Level</span>
+                                    <div className="flex items-center justify-between">
+                                        <span className="text-xs font-black text-white group-hover:text-cyan-400 transition-colors truncate flex items-center gap-1.5">
+                                            <span>Manual Manager Level</span>
+                                            <span className="text-[10px] text-white/40">⇄</span>
+                                        </span>
+                                        <div className="px-2.5 py-1 rounded-lg bg-ef-accent/10 border border-ef-accent/20 text-ef-accent text-xs font-mono font-black">
+                                            {managerProficiency}
+                                        </div>
+                                    </div>
                                     <span className="text-[10px] text-white/40 truncate">
                                         {managerProficiency >= 88
-                                            ? 'High Tier (88+ Boost)'
+                                            ? 'High Tier (88+ Boost) • Click to select manager'
                                             : managerProficiency >= 85
-                                                ? 'Standard Tier (85-87 Boost)'
+                                                ? 'Standard Tier (85-87 Boost) • Click to select manager'
                                                 : managerProficiency > 70
-                                                    ? 'Low Tier (71-84 Boost)'
-                                                    : 'Base Rating (No Boost)'}
+                                                    ? 'Low Tier (71-84 Boost) • Click to select manager'
+                                                    : 'Base Rating (No Boost) • Click to select manager'}
                                     </span>
-                                </div>
-                                <div className="px-2.5 py-1 rounded-lg bg-ef-accent/10 border border-ef-accent/20 text-ef-accent text-xs font-mono font-black">
-                                    {managerProficiency}
                                 </div>
                             </div>
                         )}
 
                         {/* Manager Proficiency Slider */}
-                        <div className={`flex flex-col gap-2 px-1 transition-opacity ${!managerBoostEnabled ? 'opacity-40' : 'opacity-100'}`}>
+                        <div className="flex flex-col gap-2 px-1">
                             <div className="flex justify-between items-center text-[10px] text-white/50">
                                 <span className="font-bold uppercase tracking-wider">Proficiency Level</span>
                                 <span className="font-mono font-black text-ef-accent text-xs">{managerProficiency}</span>
@@ -929,7 +909,6 @@ export const PlayerProgressionTab = ({ player, userId }) => {
                                 min="70"
                                 max="90"
                                 step="1"
-                                disabled={!managerBoostEnabled}
                                 value={managerProficiency}
                                 onChange={(e) => {
                                     const val = Number(e.target.value);
@@ -960,7 +939,6 @@ export const PlayerProgressionTab = ({ player, userId }) => {
                                     <button
                                         key={p.val}
                                         type="button"
-                                        disabled={!managerBoostEnabled}
                                         onClick={() => {
                                             setManagerProficiency(p.val);
                                             if (p.val > 70 && (mode === 'base' || mode === 'max')) {
@@ -1418,6 +1396,175 @@ export const PlayerProgressionTab = ({ player, userId }) => {
                                         </button>
                                     );
                                 })
+                            )}
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* ─── SELECT MANAGER POPUP MODAL (eFHUB Style Grid) ─── */}
+            {isManagerModalOpen && (
+                <div
+                    onClick={() => {
+                        setIsManagerModalOpen(false);
+                        setManagerSearchQuery('');
+                    }}
+                    className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-in fade-in duration-150"
+                >
+                    <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="w-full max-w-xl bg-[#141620] border border-white/10 rounded-2xl shadow-2xl flex flex-col max-h-[85vh] overflow-hidden"
+                    >
+                        {/* Header */}
+                        <div className="flex items-center justify-between p-4 border-b border-white/10 bg-[#161824]">
+                            <div className="flex items-center gap-2.5">
+                                <div className="w-8 h-8 rounded-xl bg-cyan-500/15 border border-cyan-500/30 flex items-center justify-center text-cyan-400">
+                                    <User size={16} />
+                                </div>
+                                <div>
+                                    <h3 className="text-sm font-black text-white tracking-wide">
+                                        Select Manager
+                                    </h3>
+                                    <p className="text-[10px] text-white/40">
+                                        Choose a manager to apply playstyle proficiency & boosters
+                                    </p>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setIsManagerModalOpen(false);
+                                    setManagerSearchQuery('');
+                                }}
+                                className="w-8 h-8 rounded-lg flex items-center justify-center text-white/50 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+                            >
+                                <X size={16} />
+                            </button>
+                        </div>
+
+                        {/* Search Bar */}
+                        <div className="p-3 border-b border-white/5 bg-[#12141c]">
+                            <div className="relative">
+                                <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-white/40" size={13} />
+                                <input
+                                    type="text"
+                                    placeholder="Search manager name..."
+                                    value={managerSearchQuery}
+                                    onChange={(e) => setManagerSearchQuery(e.target.value)}
+                                    className="w-full bg-[#1b1e2a] border border-white/10 rounded-xl pl-8 pr-8 py-2 text-xs text-white placeholder-white/40 focus:outline-none focus:border-cyan-400 transition-colors"
+                                    autoFocus
+                                />
+                                {managerSearchQuery && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setManagerSearchQuery('')}
+                                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-white/40 hover:text-white"
+                                    >
+                                        <X size={12} />
+                                    </button>
+                                )}
+                            </div>
+                        </div>
+
+                        {/* Managers Grid */}
+                        <div className="p-4 overflow-y-auto flex-1 bg-[#10121a]">
+                            <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-y-5 gap-x-3 justify-items-center">
+                                {/* 1. First Option: No Manager */}
+                                {!managerSearchQuery && (
+                                    <div
+                                        onClick={() => {
+                                            handleSelectManager('');
+                                            setIsManagerModalOpen(false);
+                                            setManagerSearchQuery('');
+                                        }}
+                                        className="flex flex-col items-center cursor-pointer group w-[74px] sm:w-[84px]"
+                                    >
+                                        <div className={`relative w-full aspect-[4/5] rounded-2xl border-2 transition-all group-hover:scale-105 shadow-md flex flex-col items-center justify-center ${
+                                            !selectedManagerId
+                                                ? 'border-cyan-400 ring-2 ring-cyan-400/50 shadow-[0_0_15px_rgba(0,240,255,0.4)] bg-cyan-500/10'
+                                                : 'border-dashed border-white/20 bg-white/[0.03] group-hover:border-cyan-400/70 group-hover:bg-white/[0.06]'
+                                        }`}>
+                                            <span className="text-2xl filter drop-shadow">🚫</span>
+                                            <span className="text-[9px] font-bold text-white/40 uppercase tracking-wider mt-1">Manual</span>
+                                            {!selectedManagerId && (
+                                                <div className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-cyan-400 shadow-[0_0_6px_#00f0ff]" />
+                                            )}
+                                        </div>
+                                        <span className={`text-[11px] font-bold truncate w-full text-center mt-2.5 ${
+                                            !selectedManagerId ? 'text-cyan-400 font-black' : 'text-white/70 group-hover:text-white'
+                                        }`}>
+                                            No Manager
+                                        </span>
+                                    </div>
+                                )}
+
+                                {/* Manager Cards (as shown in user pic) */}
+                                {filteredManagersList.map((m) => {
+                                    const isSelected = selectedManagerId === m.id;
+                                    const maxRating = m.playstyles
+                                        ? Math.max(0, ...Object.values(m.playstyles).map(Number))
+                                        : 0;
+
+                                    return (
+                                        <div
+                                            key={m.id}
+                                            onClick={() => {
+                                                handleSelectManager(m.id);
+                                                setIsManagerModalOpen(false);
+                                                setManagerSearchQuery('');
+                                            }}
+                                            className="flex flex-col items-center cursor-pointer group w-[74px] sm:w-[84px]"
+                                        >
+                                            {/* Card Photo Box with Silver Border */}
+                                            <div className={`relative w-full aspect-[4/5] rounded-2xl border-2 transition-all group-hover:scale-105 shadow-md bg-[#181b26] ${
+                                                isSelected
+                                                    ? 'border-cyan-400 ring-2 ring-cyan-400/50 shadow-[0_0_15px_rgba(0,240,255,0.4)]'
+                                                    : 'border-[#b8c2cc] group-hover:border-cyan-400'
+                                            }`}>
+                                                {/* Image inside rounded container */}
+                                                <div className="w-full h-full rounded-[14px] overflow-hidden bg-[#1c2030] flex items-center justify-center">
+                                                    {m.image ? (
+                                                        <img
+                                                            src={m.image}
+                                                            alt={m.name}
+                                                            className="w-full h-full object-cover object-top"
+                                                            onError={(e) => {
+                                                                e.target.style.display = 'none';
+                                                                e.target.parentElement.classList.add('flex', 'items-center', 'justify-center');
+                                                            }}
+                                                        />
+                                                    ) : (
+                                                        <span className="text-2xl">👔</span>
+                                                    )}
+                                                </div>
+
+                                                {/* Top-Right Green Proficiency Rating Badge */}
+                                                {maxRating > 0 && (
+                                                    <div className="absolute -top-1 -right-1 bg-[#00ff87] text-black font-black text-[10px] sm:text-[11px] px-1.5 py-0.5 rounded-bl-lg rounded-tr-xl font-mono leading-none shadow-md z-10">
+                                                        {maxRating}
+                                                    </div>
+                                                )}
+                                            </div>
+
+                                            {/* Truncated Manager Name */}
+                                            <span
+                                                title={m.name}
+                                                className={`text-[11px] font-bold truncate w-full text-center mt-2.5 transition-colors ${
+                                                    isSelected ? 'text-cyan-400 font-black' : 'text-white/90 group-hover:text-white'
+                                                }`}
+                                            >
+                                                {m.name}
+                                            </span>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+
+                            {/* Empty Search State */}
+                            {filteredManagersList.length === 0 && (
+                                <div className="py-12 text-center text-xs text-white/40 font-mono">
+                                    No managers matching "{managerSearchQuery}"
+                                </div>
                             )}
                         </div>
                     </div>

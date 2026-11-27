@@ -348,17 +348,6 @@ export default function ManagersView({ onBack, user, showAlert, showConfirm }) {
                                                     <User size={24} className="text-white/40" />
                                                 )}
                                             </div>
-                                            {/* eFHUB Style Double Booster Badge on Avatar */}
-                                            <div className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 flex items-center justify-center bg-[#0d0f17] border border-cyan-400/40 rounded-full px-1.5 py-0.5 shadow-sm">
-                                                <div className="flex items-center gap-0.5">
-                                                    <div className="w-2.5 h-2.5 rounded-full bg-cyan-400 flex items-center justify-center text-[7px] font-black text-black">
-                                                        e
-                                                    </div>
-                                                    <div className="w-2.5 h-2.5 rounded-full bg-cyan-400 flex items-center justify-center text-[7px] font-black text-black">
-                                                        e
-                                                    </div>
-                                                </div>
-                                            </div>
                                         </div>
 
                                         {/* Name & Boosters */}
@@ -453,33 +442,44 @@ export default function ManagersView({ onBack, user, showAlert, showConfirm }) {
                                         </div>
                                     </div>
 
-                                    {/* 6 Playstyles List with Tier Badges & Progress Bars (eFHUB Style) */}
+                                    {/* Playstyles List (Only styles with rating > 80, e.g. Possession, Quick Counter) */}
                                     <div className="space-y-2 mt-2 pt-2 border-t border-white/5">
-                                        {OFFICIAL_PLAYSTYLES.map((style) => {
-                                            const rating = manager.playstyles?.[style] ?? 60;
-                                            const colors = getPlaystyleColor(rating);
-                                            return (
-                                                <div key={style} className="flex flex-col">
-                                                    <div className="flex items-center gap-2">
-                                                        {/* Rating Badge */}
-                                                        <div className={`w-7 h-5 rounded flex items-center justify-center font-mono font-bold text-xs ${colors.bg} ${colors.text} ${colors.border} border`}>
-                                                            {rating}
+                                        {(() => {
+                                            const activeStyles = OFFICIAL_PLAYSTYLES.filter((style) => (Number(manager.playstyles?.[style]) || 0) > 80);
+                                            // Fallback: If manager has no playstyle > 80, show highest rated style(s)
+                                            const stylesToRender = activeStyles.length > 0
+                                                ? activeStyles
+                                                : OFFICIAL_PLAYSTYLES.filter(s => {
+                                                    const maxVal = Math.max(...OFFICIAL_PLAYSTYLES.map(x => Number(manager.playstyles?.[x]) || 0));
+                                                    return (Number(manager.playstyles?.[s]) || 0) === maxVal;
+                                                });
+
+                                            return stylesToRender.map((style) => {
+                                                const rating = manager.playstyles?.[style] ?? 60;
+                                                const colors = getPlaystyleColor(rating);
+                                                return (
+                                                    <div key={style} className="flex flex-col">
+                                                        <div className="flex items-center gap-2">
+                                                            {/* Rating Badge */}
+                                                            <div className={`w-7 h-5 rounded flex items-center justify-center font-mono font-bold text-xs ${colors.bg} ${colors.text} ${colors.border} border`}>
+                                                                {rating}
+                                                            </div>
+                                                            {/* Style Name */}
+                                                            <span className={`text-xs font-semibold truncate ${colors.text}`}>
+                                                                {style}
+                                                            </span>
                                                         </div>
-                                                        {/* Style Name */}
-                                                        <span className={`text-xs font-semibold truncate ${colors.text}`}>
-                                                            {style}
-                                                        </span>
+                                                        {/* Progress Bar */}
+                                                        <div className="w-full h-1 bg-[#1a1d2c] rounded-full overflow-hidden mt-1">
+                                                            <div
+                                                                className={`h-full rounded-full transition-all ${colors.bar}`}
+                                                                style={{ width: `${Math.min(100, Math.max(0, rating))}%` }}
+                                                            />
+                                                        </div>
                                                     </div>
-                                                    {/* Progress Bar */}
-                                                    <div className="w-full h-1 bg-[#1a1d2c] rounded-full overflow-hidden mt-1">
-                                                        <div
-                                                            className={`h-full rounded-full transition-all ${colors.bar}`}
-                                                            style={{ width: `${Math.min(100, Math.max(0, rating))}%` }}
-                                                        />
-                                                    </div>
-                                                </div>
-                                            );
-                                        })}
+                                                );
+                                            });
+                                        })()}
                                     </div>
                                 </div>
                             </div>

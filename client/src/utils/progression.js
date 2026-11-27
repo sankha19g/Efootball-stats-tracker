@@ -403,3 +403,95 @@ export function getPlayerModelTier(val) {
 export function getStatColorClass(val) {
     return getAttributeTier(val).textColor;
 }
+
+/**
+ * Calculates a player's fully boosted overall rating:
+ * trained max stats + manager boost + manager booster stats + card booster slots.
+ */
+export function calculateBoostedOverallRating(player, options = {}) {
+    if (!player) return 0;
+    const posIdx = POSITION_MAP[player.position] !== undefined ? POSITION_MAP[player.position] : 12;
+
+    // 1. Obtain trained stats from baseStats + progression allocations
+    // NOTE: We do NOT use player.maxStats directly because in the database,
+    // maxStats already includes booster stats, which would lead to double-counting boosters!
+    let stats = null;
+    if (player.baseStats && Object.keys(player.baseStats).length > 0) {
+        const catDefs = player.categories || DEFAULT_CATEGORIES;
+        const catKeys = Object.keys(catDefs).filter(k => {
+            if (posIdx !== 0 && k.toLowerCase().startsWith('gk')) return false;
+            return true;
+        });
+        const allocs = player.progressionAllocations || optimizeAllocations(player, ((player.maxLevel || 1) - 1) * 2, posIdx);
+        stats = { ...player.baseStats };
+        catKeys.forEach(k => {
+            const amt = allocs[k] || 0;
+            const targetStats = catDefs[k]?.stats || {};
+            Object.keys(targetStats).forEach(st => {
+                if (stats[st] !== undefined) {
+                    stats[st] = Math.min(99, (stats[st] || 0) + amt);
+                }
+            });
+        });
+    } else if (player.maxStats && Object.keys(player.maxStats).length > 0) {
+        // Fallback for legacy players without baseStats:
+        // Strip out booster stats if present so we don't double count
+        stats = { ...player.maxStats };
+        const b1 = player.boosters?.find(b => b.slot === 1) || player.boosters?.[0];
+        if (b1?.stats && typeof b1.stats === 'object' && !Array.isArray(b1.stats)) {
+            Object.keys(b1.stats).forEach(st => {
+                if (stats[st] !== undefined) {
+                    stats[st] = Math.max(40, stats[st] - (Number(b1.stats[st]) || 0));
+                }
+            });
+        }
+    } else {
+        return Number(player.rating || player.databaseMaxOverall || 0);
+    }
+
+    // 2. Manager Proficiency Boost (Default to active manager or 88)
+    const managerProf = Number(options.managerProficiency) || 88;
+    if (managerProf > 70) {
+        const boosted = applyManagerBoost(stats, managerProf);
+        Object.keys(boosted).forEach(st => {
+            stats[st] = Math.min(99, boosted[st]);
+        });
+    }
+
+    // 3. Apply active player boosters (Slot 1 & Slot 2)
+    const booster1 = player.boosters?.find(b => b.slot === 1) || player.boosters?.[0] || null;
+    const defaultBooster2 = player.boosters?.find(b => b.slot === 2) || (player.boosters && player.boosters.length > 1 ? player.boosters[1] : null);
+
+    const activeSlots = options.activeBoosterSlots || {
+        1: true,
+        2: Boolean(defaultBooster2 && defaultBooster2.stats && !Array.isArray(defaultBooster2.stats) && Object.keys(defaultBooster2.stats).length > 0)
+    };
+
+    if (activeSlots[1] && booster1?.stats && typeof booster1.stats === 'object' && !Array.isArray(booster1.stats)) {
+        Object.keys(booster1.stats).forEach(st => {
+            if (stats[st] !== undefined) {
+                stats[st] = (stats[st] || 0) + (Number(booster1.stats[st]) || 0);
+            }
+        });
+    }
+
+    if (activeSlots[2] && defaultBooster2?.stats && typeof defaultBooster2.stats === 'object' && !Array.isArray(defaultBooster2.stats)) {
+        Object.keys(defaultBooster2.stats).forEach(st => {
+            if (stats[st] !== undefined) {
+                stats[st] = (stats[st] || 0) + (Number(defaultBooster2.stats[st]) || 0);
+            }
+        });
+    }
+
+    // 4. Apply Manager Booster Stats (e.g. Tackling +1, Low Pass +1)
+    if (options.managerBoosters && Array.isArray(options.managerBoosters)) {
+        options.managerBoosters.forEach(b => {
+            if (b.stat && b.value && stats[b.stat] !== undefined) {
+                stats[b.stat] = (stats[b.stat] || 0) + (Number(b.value) || 0);
+            }
+        });
+    }
+
+    const raw = calculateRawOverall(stats, player.height, player.weakFootAccuracy, posIdx);
+    return Math.floor(raw);
+}
