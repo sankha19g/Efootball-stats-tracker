@@ -19,7 +19,8 @@ import {
     Wrench,
     Puzzle,
     RefreshCw,
-    Flame
+    Flame,
+    UserCheck
 } from 'lucide-react';
 
 const SidebarNav = ({
@@ -67,6 +68,12 @@ const SidebarNav = ({
             icon: Wrench,
             onClick: () => { setView('builds'); },
             view: 'builds'
+        },
+        {
+            label: 'Manager',
+            icon: UserCheck,
+            onClick: () => { setView('managers'); },
+            view: 'managers'
         },
         {
             label: 'Quick stats update',

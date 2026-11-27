@@ -2476,7 +2476,7 @@ const PlayerDetailsModal = ({ player, players = [], onClose, onUpdate, onSelectP
 
                                         {/* Page 2: Progression Tab (efHUB Style) */}
                                         <div className={`flex-1 flex flex-col transition-opacity duration-150 md:overflow-y-auto no-scrollbar ${modalPage === 'progression' ? 'opacity-100 relative' : 'opacity-0 pointer-events-none absolute inset-0'} `}>
-                                            <PlayerProgressionTab player={player} />
+                                            <PlayerProgressionTab player={player} userId={userId} />
                                         </div>
 
                                         {/* Page 1: Analytics / Comparison Graph */}

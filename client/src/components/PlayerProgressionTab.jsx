@@ -14,6 +14,8 @@ import {
     getPlayerModelTier,
     getStatColorClass
 } from '../utils/progression';
+import SECOND_BOOSTERS from '../data/secondBoosters.json';
+import { getManagers, fetchManagers, getActiveManagerId, fetchActiveManagerId } from '../services/managerService';
 
 const getProgressionIcon = (key) => {
     const filenameMap = {
@@ -36,7 +38,7 @@ const getProgressionIcon = (key) => {
     return `https://efhub.com/icons/progression/${filenameMap[key] || (key + '.png')}`;
 };
 
-export const PlayerProgressionTab = ({ player }) => {
+export const PlayerProgressionTab = ({ player, userId }) => {
     // Determine player's primary position index
     const defaultPosIndex = useMemo(() => {
         if (!player) return 12;
@@ -49,16 +51,246 @@ export const PlayerProgressionTab = ({ player }) => {
     const [managerProficiency, setManagerProficiency] = useState(88);
     const [managerPlayingStyle, setManagerPlayingStyle] = useState('Quick Counter - 90');
     
+    // Manager Switch & Custom Chooser
+    const [managerBoostEnabled, setManagerBoostEnabled] = useState(true);
+    const [managersList, setManagersList] = useState(() => getManagers());
+    const [selectedManagerId, setSelectedManagerId] = useState(() => getActiveManagerId());
+    const [selectedPlaystyle, setSelectedPlaystyle] = useState('');
+
+    const applyManagerChoice = (mgrId, list = managersList) => {
+        setSelectedManagerId(mgrId || '');
+        if (!mgrId) {
+            setSelectedPlaystyle('');
+            return;
+        }
+        const mgr = list.find(m => m.id === mgrId);
+        if (mgr && mgr.playstyles) {
+            let bestStyle = '';
+            let bestRating = 0;
+            Object.entries(mgr.playstyles).forEach(([style, rating]) => {
+                if (Number(rating) > bestRating) {
+                    bestRating = Number(rating);
+                    bestStyle = style;
+                }
+            });
+            if (bestStyle) {
+                setSelectedPlaystyle(bestStyle);
+                setManagerProficiency(bestRating);
+                if (bestRating > 70 && (mode === 'base' || mode === 'max')) {
+                    setMode('boosted');
+                }
+            }
+        }
+    };
+
+    useEffect(() => {
+        let isMounted = true;
+        const init = async () => {
+            let activeId = getActiveManagerId();
+            let currentList = getManagers();
+
+            if (userId) {
+                try {
+                    const [cloudList, cloudActiveId] = await Promise.all([
+                        fetchManagers(userId),
+                        fetchActiveManagerId(userId)
+                    ]);
+                    if (isMounted) {
+                        if (cloudList) {
+                            currentList = cloudList;
+                            setManagersList(cloudList);
+                        }
+                        if (cloudActiveId) {
+                            activeId = cloudActiveId;
+                        }
+                    }
+                } catch (e) {
+                    console.error('Error fetching managers/active manager:', e);
+                }
+            }
+
+            if (isMounted && activeId) {
+                applyManagerChoice(activeId, currentList);
+            }
+        };
+
+        init();
+
+        const handleUpdate = () => {
+            const list = getManagers();
+            setManagersList(list);
+            const activeId = getActiveManagerId();
+            if (activeId) {
+                applyManagerChoice(activeId, list);
+            }
+        };
+
+        const handleActiveUpdate = (e) => {
+            const newActiveId = e?.detail || getActiveManagerId();
+            if (newActiveId) {
+                applyManagerChoice(newActiveId, managersList);
+            }
+        };
+
+        window.addEventListener('ef-managers-updated', handleUpdate);
+        window.addEventListener('ef-active-manager-updated', handleActiveUpdate);
+
+        return () => {
+            isMounted = false;
+            window.removeEventListener('ef-managers-updated', handleUpdate);
+            window.removeEventListener('ef-active-manager-updated', handleActiveUpdate);
+        };
+    }, [userId]);
+
+    const selectedManager = useMemo(() => {
+        return managersList.find(m => m.id === selectedManagerId) || null;
+    }, [managersList, selectedManagerId]);
+
+    const handleSelectManager = (mgrId) => {
+        applyManagerChoice(mgrId, managersList);
+    };
+
+    const handleSelectPlaystyle = (styleName) => {
+        setSelectedPlaystyle(styleName);
+        if (selectedManager?.playstyles?.[styleName] !== undefined) {
+            const rating = Number(selectedManager.playstyles[styleName]);
+            setManagerProficiency(rating);
+            if (rating > 70 && (mode === 'base' || mode === 'max')) {
+                setMode('boosted');
+            } else if (rating === 70 && mode === 'boosted') {
+                setMode('max');
+            }
+        }
+    };
+    
+    // 2nd Booster Selection & Customization
+    const booster1 = useMemo(() => {
+        return player?.boosters?.find(b => b.slot === 1) || player?.boosters?.[0] || null;
+    }, [player]);
+
+    const defaultBooster2 = useMemo(() => {
+        return player?.boosters?.find(b => b.slot === 2) || (player?.boosters && player.boosters.length > 1 ? player.boosters[1] : null);
+    }, [player]);
+
     // Booster active slots
     const [activeBoosterSlots, setActiveBoosterSlots] = useState(() => {
-        const slots = { 1: true, 2: false };
-        if (player?.boosters && Array.isArray(player.boosters)) {
-            player.boosters.forEach(b => {
-                if (b.slot) slots[b.slot] = b.active !== false;
-            });
-        }
-        return slots;
+        return {
+            1: true,
+            2: Boolean(defaultBooster2)
+        };
     });
+
+    const [selectedSecondBoosterId, setSelectedSecondBoosterId] = useState(() => {
+        return defaultBooster2 ? 'default' : null;
+    });
+
+    // Booster Modal State
+    const [isBoosterModalOpen, setIsBoosterModalOpen] = useState(false);
+    const [boosterSearchQuery, setBoosterSearchQuery] = useState('');
+
+    useEffect(() => {
+        setSelectedSecondBoosterId(defaultBooster2 ? 'default' : null);
+        setActiveBoosterSlots({
+            1: true,
+            2: Boolean(defaultBooster2)
+        });
+        setIsBoosterModalOpen(false);
+        setBoosterSearchQuery('');
+    }, [player, defaultBooster2]);
+
+    // Close booster modal on Escape key
+    useEffect(() => {
+        const handleKeyDown = (e) => {
+            if (e.key === 'Escape' && isBoosterModalOpen) {
+                setIsBoosterModalOpen(false);
+            }
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [isBoosterModalOpen]);
+
+    const booster2 = useMemo(() => {
+        if (!selectedSecondBoosterId || selectedSecondBoosterId === 'none') {
+            return null;
+        }
+        if (selectedSecondBoosterId === 'default' && defaultBooster2) {
+            return { slot: 2, ...defaultBooster2 };
+        }
+        const custom = SECOND_BOOSTERS.find(b => String(b.id) === String(selectedSecondBoosterId));
+        if (custom) {
+            return {
+                slot: 2,
+                id: custom.id,
+                name: custom.name,
+                stats: custom.stats
+            };
+        }
+        return null;
+    }, [selectedSecondBoosterId, defaultBooster2]);
+
+    const effectiveBoosters = useMemo(() => {
+        const list = [];
+        if (booster1) list.push({ slot: 1, ...booster1 });
+        if (booster2) list.push({ slot: 2, ...booster2 });
+        return list;
+    }, [booster1, booster2]);
+
+    // Filtered 2nd Boost (+1 only, with search by name or boosted ability)
+    const filteredSecondBoosters = useMemo(() => {
+        const q = boosterSearchQuery.trim().toLowerCase();
+        if (!q) return SECOND_BOOSTERS;
+        return SECOND_BOOSTERS.filter(b => {
+            const nameMatch = b.name.toLowerCase().includes(q) || b.baseName.toLowerCase().includes(q);
+            const statMatch = Object.keys(b.stats || {}).some(st => {
+                const cleanSt = st.replace(/_/g, ' ').toLowerCase();
+                return cleanSt.includes(q);
+            });
+            return nameMatch || statMatch;
+        });
+    }, [boosterSearchQuery]);
+
+    const formatModalStatPills = (stats) => {
+        if (!stats) return null;
+        return Object.entries(stats).map(([k, v]) => {
+            const label = k.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase());
+            return (
+                <span
+                    key={k}
+                    className="inline-flex items-center text-[11px] font-medium px-2 py-0.5 rounded bg-[#252838] border border-white/5 text-white/80"
+                >
+                    {label} +{v}
+                </span>
+            );
+        });
+    };
+
+    const formatStatPills = (stats) => {
+        if (!stats) return null;
+        return Object.entries(stats).map(([k, v]) => {
+            const label = k.replace(/_/g, ' ');
+            return (
+                <span
+                    key={k}
+                    className="inline-flex items-center gap-1 text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-white/[0.06] border border-white/10 text-white/90"
+                >
+                    <span className="text-[#00f0ff]">+{v}</span>
+                    <span className="capitalize">{label}</span>
+                </span>
+            );
+        });
+    };
+
+    const formatBoosterStats = (stats) => {
+        if (!stats) return '';
+        return Object.entries(stats)
+            .map(([k, v]) => `${k.replace(/_/g, ' ')} +${v}`)
+            .join(', ');
+    };
+
+    const handleSecondBoosterChange = (newVal) => {
+        setSelectedSecondBoosterId(newVal);
+        setActiveBoosterSlots(prev => ({ ...prev, 2: true }));
+    };
 
     const maxLevel = useMemo(() => {
         if (player?.card_type === 'POTW' || player?.cardType === 'POTW') return 1;
@@ -71,7 +303,29 @@ export const PlayerProgressionTab = ({ player }) => {
 
     const catDefs = useMemo(() => player?.categories || DEFAULT_CATEGORIES, [player]);
     const catKeys = useMemo(() => {
-        return Object.keys(catDefs).filter(k => selectedPosIndex === 0 || !k.startsWith('gk_'));
+        const getProgressionRank = (key) => {
+            const k = key.toLowerCase().replace(/_/g, '');
+            if (k === 'shooting') return 0;
+            if (k === 'passing') return 1;
+            if (k === 'dribbling') return 2;
+            if (k === 'dexterity') return 3;
+            if (k === 'lowerbodystrength' || k === 'lowerbody') return 4;
+            if (k === 'aerialstrength' || k === 'aerial') return 5;
+            if (k === 'defending') return 6;
+            if (k === 'gk1') return 7;
+            if (k === 'gk2') return 8;
+            if (k === 'gk3') return 9;
+            return 99;
+        };
+
+        const keys = Object.keys(catDefs).filter(k => {
+            if (selectedPosIndex !== 0 && k.toLowerCase().startsWith('gk')) {
+                return false;
+            }
+            return true;
+        });
+
+        return keys.sort((a, b) => getProgressionRank(a) - getProgressionRank(b));
     }, [catDefs, selectedPosIndex]);
 
     // Optimal allocations precomputed for max
@@ -137,6 +391,11 @@ export const PlayerProgressionTab = ({ player }) => {
     };
 
     const toggleBooster = (slot) => {
+        if (slot === 1 && !booster1) return;
+        if (slot === 2 && !booster2) {
+            setIsBoosterModalOpen(true);
+            return;
+        }
         setActiveBoosterSlots(prev => ({ ...prev, [slot]: !prev[slot] }));
     };
 
@@ -156,33 +415,49 @@ export const PlayerProgressionTab = ({ player }) => {
             });
         });
 
-        // 2. Start stats from trained stats
+        // 2. Start stats from trained stats (capped at 99)
         const stats = { ...trainedStats };
 
-        // 3. Add player boosters if active (only in max or boosted mode)
-        if (mode !== 'base' && player?.boosters && Array.isArray(player.boosters)) {
-            player.boosters.forEach(b => {
+        // 3. Add manager boost if managerBoostEnabled AND (managerProficiency > 70 || mode === 'boosted')
+        // In eFHUB / Konami engine, manager boost is capped at 99
+        if (managerBoostEnabled && (managerProficiency > 70 || mode === 'boosted')) {
+            const boosted = applyManagerBoost(stats, managerProficiency);
+            Object.keys(boosted).forEach(st => {
+                stats[st] = Math.min(99, boosted[st]);
+            });
+        }
+
+        // 4. Add player boosters (Slot 1 & Slot 2)
+        // In eFHUB / Konami engine:
+        // - When boosters are disabled (OFF), stats remain capped at 99.
+        // - When boosters are enabled (ON), booster stats are applied on top of the 99-capped manager stats
+        //   and are NOT capped at 99 (they can exceed 99 to 100, 101, 105+), which directly elevates the overall rating!
+        if (mode !== 'base' && effectiveBoosters.length > 0) {
+            effectiveBoosters.forEach(b => {
                 if (activeBoosterSlots[b.slot] && b.stats) {
                     Object.keys(b.stats).forEach(st => {
                         if (stats[st] !== undefined) {
                             const add = Number(b.stats[st]) || 0;
-                            stats[st] = Math.min(99, stats[st] + add);
+                            stats[st] = stats[st] + add;
                         }
                     });
                 }
             });
         }
 
-        // 4. Add manager boost if in 'boosted' mode
-        if (mode === 'boosted') {
-            const boosted = applyManagerBoost(stats, managerProficiency);
-            Object.keys(boosted).forEach(st => {
-                stats[st] = boosted[st];
+        // 5. Add Manager Boosters (e.g. Tackling +1, Low Pass +1) if manager boost is enabled
+        if (managerBoostEnabled && selectedManager?.boosters?.length > 0) {
+            selectedManager.boosters.forEach(b => {
+                if (b.stat && b.value) {
+                    if (stats[b.stat] !== undefined) {
+                        stats[b.stat] = stats[b.stat] + Number(b.value);
+                    }
+                }
             });
         }
 
         return stats;
-    }, [player, catKeys, catDefs, allocations, mode, activeBoosterSlots, managerProficiency]);
+    }, [player, catKeys, catDefs, allocations, mode, activeBoosterSlots, managerBoostEnabled, managerProficiency, effectiveBoosters, selectedManager]);
 
     // Live Overall Rating calculation
     const currentRawOvr = useMemo(() => {
@@ -190,7 +465,7 @@ export const PlayerProgressionTab = ({ player }) => {
     }, [currentStats, player, selectedPosIndex]);
 
     const currentRoundedOvr = useMemo(() => {
-        return Math.floor(currentRawOvr + 0.5);
+        return Math.floor(currentRawOvr);
     }, [currentRawOvr]);
 
     // Physique & Physics data
@@ -268,7 +543,13 @@ export const PlayerProgressionTab = ({ player }) => {
                     <div className="flex items-center bg-[#181920] p-1 rounded-xl border border-white/10">
                         <button
                             type="button"
-                            onClick={() => setMode('base')}
+                            onClick={() => {
+                                setMode('base');
+                                setManagerProficiency(70);
+                                const zeroAllocs = {};
+                                catKeys.forEach(k => zeroAllocs[k] = 0);
+                                setAllocations(zeroAllocs);
+                            }}
                             className={`px-3 py-1.5 rounded-lg text-xs font-black transition-all ${
                                 mode === 'base'
                                     ? 'bg-white/20 text-white shadow'
@@ -279,7 +560,11 @@ export const PlayerProgressionTab = ({ player }) => {
                         </button>
                         <button
                             type="button"
-                            onClick={() => setMode('max')}
+                            onClick={() => {
+                                setMode('max');
+                                setManagerProficiency(70);
+                                setAllocations({ ...optimalAllocs });
+                            }}
                             className={`px-3 py-1.5 rounded-lg text-xs font-black transition-all ${
                                 mode === 'max'
                                     ? 'bg-[#b6e22f] text-black shadow-lg font-black'
@@ -290,7 +575,11 @@ export const PlayerProgressionTab = ({ player }) => {
                         </button>
                         <button
                             type="button"
-                            onClick={() => setMode('boosted')}
+                            onClick={() => {
+                                setMode('boosted');
+                                setManagerProficiency(88);
+                                setAllocations({ ...optimalAllocs });
+                            }}
                             className={`px-3 py-1.5 rounded-lg text-xs font-black transition-all ${
                                 mode === 'boosted'
                                     ? 'bg-gradient-to-r from-ef-accent to-emerald-400 text-black shadow-lg font-black'
@@ -458,90 +747,365 @@ export const PlayerProgressionTab = ({ player }) => {
 
                     {/* Manager & Booster Controls */}
                     <div className="bg-[#121318] border border-white/10 rounded-2xl p-4 flex flex-col gap-3.5 shadow-xl">
-                        <div className="flex items-center justify-between border-b border-white/10 pb-2">
-                            <span className="text-[11px] font-black uppercase tracking-wider text-white/60">
-                                Manager & Boosters
-                            </span>
-                            <span className="text-[10px] text-ef-accent font-mono font-bold">
-                                QC 90
-                            </span>
+                        {/* Header with Title, Boost info & Manager Switch (ON/OFF) */}
+                        <div className="flex items-center justify-between border-b border-white/10 pb-2.5">
+                            <div className="flex items-center gap-2">
+                                <span className="text-[11px] font-black uppercase tracking-wider text-white/60">
+                                    Manager Proficiency
+                                </span>
+                                <span className={`text-[9px] font-mono font-bold px-1.5 py-0.5 rounded ${
+                                    managerBoostEnabled
+                                        ? 'bg-cyan-500/20 text-cyan-400 border border-cyan-500/30'
+                                        : 'bg-white/5 text-white/40 border border-white/10'
+                                }`}>
+                                    {managerBoostEnabled ? 'ON' : 'OFF'}
+                                </span>
+                            </div>
+                            
+                            <div className="flex items-center gap-3">
+                                <span className="text-[10px] text-ef-accent font-mono font-bold">
+                                    {!managerBoostEnabled
+                                        ? 'Boost Off (0)'
+                                        : managerProficiency >= 88
+                                            ? '+1 to +3 Stat Boost'
+                                            : managerProficiency >= 85
+                                                ? '+1 to +2 Stat Boost'
+                                                : managerProficiency > 70
+                                                    ? '+1 Stat Boost'
+                                                    : 'No Boost (70)'}
+                                </span>
+
+                                {/* Manager Switch (ON / OFF) */}
+                                <button
+                                    type="button"
+                                    onClick={() => setManagerBoostEnabled(prev => !prev)}
+                                    className={`relative inline-flex h-5 w-10 items-center rounded-full transition-colors focus:outline-none ${
+                                        managerBoostEnabled ? 'bg-cyan-500 shadow-md shadow-cyan-500/30' : 'bg-white/15'
+                                    }`}
+                                    title={managerBoostEnabled ? 'Turn Manager Boost OFF' : 'Turn Manager Boost ON'}
+                                >
+                                    <span
+                                        className={`inline-block h-3.5 w-3.5 transform rounded-full transition-transform ${
+                                            managerBoostEnabled ? 'translate-x-5.5 bg-black' : 'translate-x-1 bg-white/70'
+                                        }`}
+                                    />
+                                </button>
+                            </div>
                         </div>
 
-                        {/* Manager Card Preview */}
-                        <div className="flex items-center gap-3 p-3 bg-white/[0.03] border border-white/5 rounded-xl">
-                            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-ef-blue/30 to-purple-600/30 border border-white/10 flex items-center justify-center text-lg">
-                                👔
+                        {/* Manager Chooser Dropdown */}
+                        <div className="flex flex-col gap-1.5">
+                            <div className="flex items-center justify-between">
+                                <label className="text-[10px] font-bold text-white/50 uppercase tracking-wider">
+                                    Select Manager
+                                </label>
+                                {selectedManager && (
+                                    <button
+                                        type="button"
+                                        onClick={() => handleSelectManager('')}
+                                        className="text-[10px] text-white/40 hover:text-white"
+                                    >
+                                        Clear Manager
+                                    </button>
+                                )}
                             </div>
-                            <div className="flex flex-col flex-1 min-w-0">
-                                <span className="text-xs font-black text-white truncate">Manager Boost</span>
-                                <span className="text-[10px] text-white/40 truncate">{managerPlayingStyle}</span>
-                            </div>
-                            <div className="px-2 py-1 rounded bg-ef-accent/10 border border-ef-accent/20 text-ef-accent text-xs font-mono font-black">
-                                {managerProficiency}
-                            </div>
+                            <select
+                                value={selectedManagerId}
+                                onChange={(e) => handleSelectManager(e.target.value)}
+                                className="w-full bg-[#161824] border border-white/10 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-500 transition-colors cursor-pointer"
+                            >
+                                <option value="">Manual / Custom Manager</option>
+                                {managersList.map((m) => (
+                                    <option key={m.id} value={m.id}>
+                                        {m.name} {m.id === getActiveManagerId() ? '★ (Active)' : ''} {m.boosters?.length > 0 ? `(${m.boosters.map(b => `${b.label || b.stat} +${b.value}`).join(', ')})` : ''}
+                                    </option>
+                                ))}
+                            </select>
                         </div>
+
+                        {/* Manager Card Preview & Playstyle Chooser */}
+                        {selectedManager ? (
+                            <div className="flex flex-col gap-2.5 p-3 bg-white/[0.03] border border-white/5 rounded-xl">
+                                <div className="flex items-center gap-3">
+                                    <div className="w-11 h-11 rounded-xl bg-[#1c2030] border border-white/10 overflow-hidden flex items-center justify-center flex-shrink-0">
+                                        {selectedManager.image ? (
+                                            <img
+                                                src={selectedManager.image}
+                                                alt={selectedManager.name}
+                                                className="w-full h-full object-cover object-top"
+                                                onError={(e) => { e.target.style.display = 'none'; }}
+                                            />
+                                        ) : (
+                                            <span className="text-lg">👔</span>
+                                        )}
+                                    </div>
+                                    <div className="flex flex-col flex-1 min-w-0">
+                                        <div className="flex items-center justify-between">
+                                            <span className="text-xs font-black text-white truncate">
+                                                {selectedManager.name}
+                                            </span>
+                                            <div className="px-2 py-0.5 rounded-lg bg-cyan-500/10 border border-cyan-500/20 text-cyan-400 text-xs font-mono font-black">
+                                                {managerProficiency}
+                                            </div>
+                                        </div>
+                                        {/* Manager Boosters */}
+                                        <div className="flex flex-wrap gap-1 mt-1">
+                                            {selectedManager.boosters?.length > 0 ? (
+                                                selectedManager.boosters.map((b, idx) => (
+                                                    <span
+                                                        key={idx}
+                                                        className="inline-flex items-center px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-400 border border-cyan-500/30 text-[9px] font-bold"
+                                                    >
+                                                        {b.label || b.stat} +{b.value || 1}
+                                                    </span>
+                                                ))
+                                            ) : (
+                                                <span className="text-[9px] text-white/30 italic">No booster</span>
+                                            )}
+                                        </div>
+                                    </div>
+                                </div>
+
+                                {/* Manager Playstyle Selector */}
+                                <div className="flex flex-col gap-1.5 pt-2 border-t border-white/5">
+                                    <span className="text-[10px] text-white/50 font-bold uppercase tracking-wider">
+                                        Choose Playstyle Proficiency
+                                    </span>
+                                    <div className="grid grid-cols-2 gap-1.5">
+                                        {Object.entries(selectedManager.playstyles || {})
+                                            .filter(([_, rating]) => Number(rating) >= 65 || Number(rating) === Math.max(...Object.values(selectedManager.playstyles || {}).map(Number)))
+                                            .map(([style, rating]) => (
+                                                <button
+                                                    key={style}
+                                                    type="button"
+                                                    onClick={() => handleSelectPlaystyle(style)}
+                                                    className={`px-2 py-1.5 rounded-lg text-left flex items-center justify-between border transition-all text-xs ${
+                                                        selectedPlaystyle === style
+                                                            ? 'bg-cyan-500/20 border-cyan-500/60 text-cyan-300 font-bold shadow-sm'
+                                                            : 'bg-white/5 border-white/5 text-white/60 hover:bg-white/10 hover:text-white'
+                                                    }`}
+                                                >
+                                                    <span className="truncate text-[11px]">{style}</span>
+                                                    <span className="font-mono font-black text-cyan-400 text-[11px] ml-1">
+                                                        {rating}
+                                                    </span>
+                                                </button>
+                                            ))}
+                                    </div>
+                                </div>
+                            </div>
+                        ) : (
+                            /* Generic Manager Level Preview */
+                            <div className="flex items-center gap-3 p-3 bg-white/[0.03] border border-white/5 rounded-xl">
+                                <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-ef-blue/30 to-purple-600/30 border border-white/10 flex items-center justify-center text-lg">
+                                    👔
+                                </div>
+                                <div className="flex flex-col flex-1 min-w-0">
+                                    <span className="text-xs font-black text-white truncate">Manual Manager Level</span>
+                                    <span className="text-[10px] text-white/40 truncate">
+                                        {managerProficiency >= 88
+                                            ? 'High Tier (88+ Boost)'
+                                            : managerProficiency >= 85
+                                                ? 'Standard Tier (85-87 Boost)'
+                                                : managerProficiency > 70
+                                                    ? 'Low Tier (71-84 Boost)'
+                                                    : 'Base Rating (No Boost)'}
+                                    </span>
+                                </div>
+                                <div className="px-2.5 py-1 rounded-lg bg-ef-accent/10 border border-ef-accent/20 text-ef-accent text-xs font-mono font-black">
+                                    {managerProficiency}
+                                </div>
+                            </div>
+                        )}
 
                         {/* Manager Proficiency Slider */}
-                        <div className="flex flex-col gap-1.5 px-1">
+                        <div className={`flex flex-col gap-2 px-1 transition-opacity ${!managerBoostEnabled ? 'opacity-40' : 'opacity-100'}`}>
                             <div className="flex justify-between items-center text-[10px] text-white/50">
-                                <span>Proficiency Level</span>
-                                <span className="font-mono font-bold text-white">{managerProficiency}</span>
+                                <span className="font-bold uppercase tracking-wider">Proficiency Level</span>
+                                <span className="font-mono font-black text-ef-accent text-xs">{managerProficiency}</span>
                             </div>
                             <input
                                 type="range"
                                 min="70"
                                 max="90"
+                                step="1"
+                                disabled={!managerBoostEnabled}
                                 value={managerProficiency}
-                                onChange={(e) => setManagerProficiency(Number(e.target.value))}
-                                className="w-full accent-ef-accent h-1.5 bg-white/10 rounded-lg appearance-none cursor-pointer"
+                                onChange={(e) => {
+                                    const val = Number(e.target.value);
+                                    setManagerProficiency(val);
+                                    if (val > 70 && (mode === 'base' || mode === 'max')) {
+                                        setMode('boosted');
+                                    } else if (val === 70 && mode === 'boosted') {
+                                        setMode('max');
+                                    }
+                                }}
+                                className="w-full accent-ef-accent h-2 bg-white/10 rounded-lg appearance-none cursor-pointer"
                             />
-                            <div className="flex justify-between text-[8px] font-mono text-white/30">
-                                <span>70</span>
-                                <span>85 (+1/+2)</span>
-                                <span>88+ (+1/+2/+3)</span>
-                                <span>90</span>
+                            <div className="flex justify-between text-[8px] font-mono text-white/40 px-0.5">
+                                <span>70 (Base)</span>
+                                <span>88</span>
+                                <span>89</span>
+                                <span>90 (Max)</span>
+                            </div>
+
+                            {/* Preset Buttons */}
+                            <div className="grid grid-cols-4 gap-1.5 mt-1">
+                                {[
+                                    { val: 70, label: '70' },
+                                    { val: 88, label: '88' },
+                                    { val: 89, label: '89' },
+                                    { val: 90, label: '90' }
+                                ].map((p) => (
+                                    <button
+                                        key={p.val}
+                                        type="button"
+                                        disabled={!managerBoostEnabled}
+                                        onClick={() => {
+                                            setManagerProficiency(p.val);
+                                            if (p.val > 70 && (mode === 'base' || mode === 'max')) {
+                                                setMode('boosted');
+                                            } else if (p.val === 70 && mode === 'boosted') {
+                                                setMode('max');
+                                            }
+                                        }}
+                                        className={`py-1 rounded-lg text-[10px] font-mono font-bold border transition-all text-center ${
+                                            managerProficiency === p.val
+                                                ? 'bg-ef-accent text-black border-ef-accent font-black shadow-sm'
+                                                : 'bg-white/5 border-white/5 text-white/50 hover:bg-white/10 hover:text-white'
+                                        }`}
+                                    >
+                                        {p.label}
+                                    </button>
+                                ))}
                             </div>
                         </div>
 
                         {/* Booster Slots */}
-                        {player?.boosters && player.boosters.length > 0 && (
-                            <div className="flex flex-col gap-2 pt-2 border-t border-white/10">
-                                <span className="text-[10px] font-bold uppercase tracking-wider text-white/40">
-                                    Player Boosters
-                                </span>
-                                <div className="flex flex-col gap-1.5">
-                                    {player.boosters.map(b => (
-                                        <button
-                                            key={b.slot}
-                                            type="button"
-                                            onClick={() => toggleBooster(b.slot)}
-                                            className={`flex items-center justify-between p-2 rounded-xl border text-left transition-all ${
-                                                activeBoosterSlots[b.slot]
-                                                    ? 'bg-ef-accent/10 border-ef-accent/40 text-ef-accent'
-                                                    : 'bg-white/[0.02] border-white/5 text-white/40 hover:text-white'
+                        {(booster1 || booster2 || (player?.boosters && player.boosters.length > 0)) && (
+                            <div className="flex flex-col gap-2.5 pt-3 border-t border-white/10">
+                                <div className="flex items-center justify-between">
+                                    <span className="text-[11px] font-black uppercase tracking-wider text-white/60">
+                                        Player Boosters
+                                    </span>
+                                    <span className="text-[10px] text-ef-accent font-mono font-bold">
+                                        Slot 1 & 2
+                                    </span>
+                                </div>
+
+                                {/* Vertical Layout for Booster Slots */}
+                                <div className="flex flex-col gap-2">
+                                    {/* ─── SLOT 1: Primary Booster Row ─── */}
+                                    <div className="flex items-center gap-2">
+                                        {/* Slot 1 Dropdown Display (Matches height of hexagon; non-clickable) */}
+                                        <div
+                                            className={`flex h-10 w-full flex-1 items-center justify-between gap-2 rounded-xl border px-3 text-xs font-black select-none transition-all ${
+                                                activeBoosterSlots[1] && booster1
+                                                    ? 'border-[#00f0ff]/40 bg-[#0e1d28] text-[#00f0ff] shadow-[0_0_12px_rgba(0,240,255,0.18)]'
+                                                    : 'border-white/10 bg-[#161a22] text-white/40'
                                             }`}
                                         >
-                                            <div className="flex items-center gap-2 min-w-0">
-                                                <span className="text-xs">⚡</span>
-                                                <div className="flex flex-col min-w-0">
-                                                    <span className="text-xs font-bold truncate">
-                                                        Slot {b.slot}: {b.name || 'Booster'}
-                                                    </span>
-                                                    {b.stats && (
-                                                        <span className="text-[9px] opacity-60 font-mono truncate">
-                                                            {Object.entries(b.stats).map(([k, v]) => `${k.replace(/_/g, ' ')} +${v}`).join(', ')}
-                                                        </span>
-                                                    )}
-                                                </div>
-                                            </div>
-                                            <span className={`text-[10px] font-mono font-black px-1.5 py-0.5 rounded ${
-                                                activeBoosterSlots[b.slot] ? 'bg-ef-accent text-black' : 'bg-white/10 text-white/40'
-                                            }`}>
-                                                {activeBoosterSlots[b.slot] ? 'ON' : 'OFF'}
+                                            <span className="truncate">
+                                                {booster1?.name || 'Booster 1'}
                                             </span>
+                                            <svg
+                                                width="10"
+                                                height="10"
+                                                viewBox="0 0 10 6"
+                                                fill="currentColor"
+                                                className={`shrink-0 ${
+                                                    activeBoosterSlots[1] && booster1 ? 'text-[#00f0ff]' : 'text-zinc-500'
+                                                }`}
+                                            >
+                                                <path d="M0 0l5 6 5-6z" />
+                                            </svg>
+                                        </div>
+
+                                        {/* Booster 1 Hexagon Toggle Button */}
+                                        <button
+                                            type="button"
+                                            onClick={() => toggleBooster(1)}
+                                            disabled={!booster1}
+                                            title={activeBoosterSlots[1] && booster1 ? 'Booster 1 ON — click to disable' : 'Booster 1 OFF — click to enable'}
+                                            className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 transition-transform hover:scale-105 active:scale-95 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+                                        >
+                                            <img
+                                                src={activeBoosterSlots[1] && booster1 ? '/icons/booster-on.png' : '/icons/booster-off.png'}
+                                                alt="Booster 1"
+                                                className={`w-9 h-9 object-contain block transition-all ${
+                                                    activeBoosterSlots[1] && booster1
+                                                        ? 'drop-shadow-[0_0_8px_rgba(0,240,255,0.7)]'
+                                                        : 'opacity-35 hover:opacity-70'
+                                                }`}
+                                            />
                                         </button>
-                                    ))}
+                                    </div>
+
+                                    {/* ─── SLOT 2: 2nd Crafting Booster Row ─── */}
+                                    <div className="flex items-center gap-2">
+                                        {/* Slot 2 Dropdown Button (Opens Popup Modal) */}
+                                        <button
+                                            type="button"
+                                            onClick={() => setIsBoosterModalOpen(true)}
+                                            title="Booster 2 — Click to select craft booster"
+                                            className={`flex h-10 w-full flex-1 items-center justify-between gap-2 rounded-xl border px-3 text-xs font-black outline-none transition-all group cursor-pointer ${
+                                                activeBoosterSlots[2] && booster2
+                                                    ? 'border-[#00f0ff]/40 bg-[#0e1d28] text-[#00f0ff] shadow-[0_0_12px_rgba(0,240,255,0.18)] hover:border-[#00f0ff]/70'
+                                                    : booster2
+                                                        ? 'border-white/10 bg-[#161a22] text-white/50 hover:border-white/20 hover:text-white/70'
+                                                        : 'border-white/10 bg-[#161a22] text-zinc-400 hover:border-white/20 hover:text-white/80'
+                                            }`}
+                                        >
+                                            <span className="truncate">
+                                                {booster2 ? booster2.name : 'Booster 2'}
+                                            </span>
+                                            <svg
+                                                width="10"
+                                                height="10"
+                                                viewBox="0 0 10 6"
+                                                fill="currentColor"
+                                                className={`shrink-0 transition-transform ${
+                                                    isBoosterModalOpen ? 'rotate-180' : ''
+                                                } ${
+                                                    activeBoosterSlots[2] && booster2 ? 'text-[#00f0ff]' : 'text-zinc-500'
+                                                }`}
+                                            >
+                                                <path d="M0 0l5 6 5-6z" />
+                                            </svg>
+                                        </button>
+
+                                        {/* Booster 2 Hexagon Toggle Button */}
+                                        <button
+                                            type="button"
+                                            onClick={() => toggleBooster(2)}
+                                            title={activeBoosterSlots[2] && booster2 ? 'Booster 2 ON — click to disable' : 'Booster 2 OFF — click to enable'}
+                                            className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 transition-transform hover:scale-105 active:scale-95 cursor-pointer"
+                                        >
+                                            <img
+                                                src={activeBoosterSlots[2] && booster2 ? '/icons/booster-on.png' : '/icons/booster-off.png'}
+                                                alt="Booster 2"
+                                                className={`w-9 h-9 object-contain block transition-all ${
+                                                    activeBoosterSlots[2] && booster2
+                                                        ? 'drop-shadow-[0_0_8px_rgba(0,240,255,0.7)]'
+                                                        : 'opacity-35 hover:opacity-70'
+                                                }`}
+                                            />
+                                        </button>
+                                    </div>
                                 </div>
+
+                                {/* Display Active Boosted Stats Badges */}
+                                {( (activeBoosterSlots[1] && booster1?.stats) || (activeBoosterSlots[2] && booster2?.stats) ) && (
+                                    <div className="p-2.5 rounded-xl bg-white/[0.02] border border-white/5 flex flex-col gap-1.5 mt-0.5">
+                                        <span className="text-[9px] font-mono uppercase tracking-wider text-white/40 font-bold">
+                                            Active Booster Stat Effects
+                                        </span>
+                                        <div className="flex flex-wrap gap-1">
+                                            {activeBoosterSlots[1] && booster1?.stats && formatStatPills(booster1.stats)}
+                                            {activeBoosterSlots[2] && booster2?.stats && formatStatPills(booster2.stats)}
+                                        </div>
+                                    </div>
+                                )}
                             </div>
                         )}
                     </div>
@@ -570,7 +1134,7 @@ export const PlayerProgressionTab = ({ player }) => {
                                                 <span className={`text-[11px] md:text-xs font-bold tracking-tight truncate ${tier.textColor}`}>
                                                     {s.label}
                                                 </span>
-                                                <div className={`w-6 h-5 rounded-[3px] flex items-center justify-center font-mono font-black text-[11px] text-black shadow-sm flex-shrink-0 ${tier.bgColor}`}>
+                                                <div className={`min-w-[26px] px-1 h-5 rounded-[3px] flex items-center justify-center font-mono font-black text-[11px] text-black shadow-sm flex-shrink-0 ${tier.bgColor}`}>
                                                     {val}
                                                 </div>
                                             </div>
@@ -598,7 +1162,7 @@ export const PlayerProgressionTab = ({ player }) => {
                                                 <span className={`text-[11px] md:text-xs font-bold tracking-tight truncate ${tier.textColor}`}>
                                                     {s.label}
                                                 </span>
-                                                <div className={`w-6 h-5 rounded-[3px] flex items-center justify-center font-mono font-black text-[11px] text-black shadow-sm flex-shrink-0 ${tier.bgColor}`}>
+                                                <div className={`min-w-[26px] px-1 h-5 rounded-[3px] flex items-center justify-center font-mono font-black text-[11px] text-black shadow-sm flex-shrink-0 ${tier.bgColor}`}>
                                                     {val}
                                                 </div>
                                             </div>
@@ -626,7 +1190,7 @@ export const PlayerProgressionTab = ({ player }) => {
                                                 <span className={`text-[11px] md:text-xs font-bold tracking-tight truncate ${tier.textColor}`}>
                                                     {s.label}
                                                 </span>
-                                                <div className={`w-6 h-5 rounded-[3px] flex items-center justify-center font-mono font-black text-[11px] text-black shadow-sm flex-shrink-0 ${tier.bgColor}`}>
+                                                <div className={`min-w-[26px] px-1 h-5 rounded-[3px] flex items-center justify-center font-mono font-black text-[11px] text-black shadow-sm flex-shrink-0 ${tier.bgColor}`}>
                                                     {val}
                                                 </div>
                                             </div>
@@ -640,13 +1204,13 @@ export const PlayerProgressionTab = ({ player }) => {
                     {/* ── BOTTOM PANELS: Player Model & Physics ── */}
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         {/* PLAYER MODEL (Physique Parameters) */}
-                        <div className="bg-[#0e111a] border border-white/10 rounded-2xl p-4 flex flex-col gap-2.5 shadow-xl">
-                            <div className="border-b border-white/10 pb-2">
+                        <div className="bg-[#0e111a] border border-white/10 rounded-2xl p-4 flex flex-col gap-1.5 shadow-xl">
+                            <div className="border-b border-white/10 pb-1.5 mb-0.5">
                                 <span className="text-xs font-black uppercase tracking-wider text-[#505c70]">
                                     PLAYER MODEL
                                 </span>
                             </div>
-                            <div className="flex flex-col gap-1.5">
+                            <div className="flex flex-col gap-0.5">
                                 {[
                                     { label: 'Arm Length', value: physique.armLength },
                                     { label: 'Shoulder Width', value: physique.shoulderWidth },
@@ -664,12 +1228,12 @@ export const PlayerProgressionTab = ({ player }) => {
                                     return (
                                         <div
                                             key={idx}
-                                            className="flex items-center justify-between py-1 px-2.5 rounded-md bg-[#141724] hover:bg-[#191d2c] border border-white/[0.03] transition-colors"
+                                            className="flex items-center justify-between py-0.5 px-1 rounded hover:bg-white/[0.02] transition-colors"
                                         >
-                                            <span className={`text-[11px] md:text-xs font-bold tracking-tight ${tier.textColor}`}>
+                                            <span className={`text-[11px] md:text-xs font-bold tracking-tight truncate ${tier.textColor}`}>
                                                 {item.label}
                                             </span>
-                                            <div className={`w-6 h-6 rounded flex items-center justify-center font-mono font-black text-xs text-black shadow-sm ${tier.bgColor}`}>
+                                            <div className={`min-w-[26px] px-1 h-5 rounded-[3px] flex items-center justify-center font-mono font-black text-[11px] text-black shadow-sm flex-shrink-0 ${tier.bgColor}`}>
                                                 {item.value ?? '-'}
                                             </div>
                                         </div>
@@ -721,6 +1285,144 @@ export const PlayerProgressionTab = ({ player }) => {
                     </div>
                 </div>
             </div>
+
+            {/* ─── SELECT BOOSTER POPUP MODAL (eFHUB Style) ─── */}
+            {isBoosterModalOpen && (
+                <div
+                    onClick={() => setIsBoosterModalOpen(false)}
+                    className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-in fade-in duration-150"
+                >
+                    <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="bg-[#12141c] border border-white/15 rounded-2xl w-full max-w-lg shadow-2xl flex flex-col max-h-[85vh] overflow-hidden"
+                    >
+                        {/* Modal Header */}
+                        <div className="flex items-start justify-between p-4 pb-3 border-b border-white/10 bg-[#161824]">
+                            <div className="flex flex-col">
+                                <h3 className="text-base font-black text-white tracking-wide">Select Booster</h3>
+                                <span className="text-xs text-white/40 font-mono">Slot 2</span>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setIsBoosterModalOpen(false)}
+                                className="w-8 h-8 rounded-lg flex items-center justify-center text-white/50 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+                            >
+                                ✕
+                            </button>
+                        </div>
+
+                        {/* Search Bar */}
+                        <div className="p-4 pb-2 bg-[#12141c]">
+                            <div className="flex items-center gap-2.5 bg-[#181b26] border border-white/10 focus-within:border-ef-accent/60 rounded-xl px-3 py-2.5 transition-colors">
+                                <span className="text-xs text-white/40">🔍</span>
+                                <input
+                                    type="text"
+                                    value={boosterSearchQuery}
+                                    onChange={(e) => setBoosterSearchQuery(e.target.value)}
+                                    placeholder="Search boosters..."
+                                    autoFocus
+                                    className="w-full bg-transparent text-sm text-white placeholder-white/40 outline-none font-medium"
+                                />
+                                {boosterSearchQuery && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setBoosterSearchQuery('')}
+                                        className="text-white/40 hover:text-white text-xs px-1 cursor-pointer"
+                                    >
+                                        ✕
+                                    </button>
+                                )}
+                            </div>
+                        </div>
+
+                        {/* Scrollable List */}
+                        <div className="flex-1 overflow-y-auto p-4 pt-2 flex flex-col gap-2.5 custom-scrollbar">
+                            {/* 1. Default Pre-assigned Booster (if exists) */}
+                            {defaultBooster2 && (!boosterSearchQuery || defaultBooster2.name.toLowerCase().includes(boosterSearchQuery.toLowerCase())) && (
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        handleSecondBoosterChange('default');
+                                        setIsBoosterModalOpen(false);
+                                        setBoosterSearchQuery('');
+                                    }}
+                                    className={`flex flex-col text-left p-3.5 rounded-xl border transition-all cursor-pointer ${
+                                        selectedSecondBoosterId === 'default'
+                                            ? 'bg-amber-500/15 border-amber-500/60 shadow-lg'
+                                            : 'bg-[#1b1e2a] hover:bg-[#222636] border-white/5 hover:border-white/20'
+                                    }`}
+                                >
+                                    <div className="flex items-center justify-between mb-1.5">
+                                        <span className="text-sm font-black text-amber-400">
+                                            ⭐ {defaultBooster2.name} (Card Default)
+                                        </span>
+                                        {selectedSecondBoosterId === 'default' && (
+                                            <span className="text-[11px] font-mono font-bold text-amber-300">
+                                                ✓ Selected
+                                            </span>
+                                        )}
+                                    </div>
+                                    {defaultBooster2.stats && (
+                                        <div className="flex flex-wrap gap-1.5">
+                                            {formatModalStatPills(defaultBooster2.stats)}
+                                        </div>
+                                    )}
+                                </button>
+                            )}
+
+                            {/* Section header for 29 craft boosters */}
+                            <div className="flex items-center gap-2 my-1 px-1">
+                                <div className="h-[1px] flex-1 bg-white/10"></div>
+                                <span className="text-[9px] font-bold uppercase tracking-wider text-white/40">
+                                    Crafting Boosters (+1) • {filteredSecondBoosters.length} Available
+                                </span>
+                                <div className="h-[1px] flex-1 bg-white/10"></div>
+                            </div>
+
+                            {/* 2. Filtered 29 +1 Boosters */}
+                            {filteredSecondBoosters.length === 0 ? (
+                                <div className="p-8 text-center text-sm text-white/40 font-mono">
+                                    No boosters matching "{boosterSearchQuery}"
+                                </div>
+                            ) : (
+                                filteredSecondBoosters.map(b => {
+                                    const isSelected = selectedSecondBoosterId === String(b.id);
+                                    return (
+                                        <button
+                                            key={b.id}
+                                            type="button"
+                                            onClick={() => {
+                                                handleSecondBoosterChange(String(b.id));
+                                                setIsBoosterModalOpen(false);
+                                                setBoosterSearchQuery('');
+                                            }}
+                                            className={`flex flex-col text-left p-3.5 rounded-xl border transition-all cursor-pointer ${
+                                                isSelected
+                                                    ? 'bg-ef-accent/15 border-ef-accent shadow-lg'
+                                                    : 'bg-[#1b1e2a] hover:bg-[#222636] border-white/5 hover:border-white/20'
+                                            }`}
+                                        >
+                                            <div className="flex items-center justify-between mb-1.5">
+                                                <span className="text-sm font-black text-white">
+                                                    {b.name}
+                                                </span>
+                                                {isSelected && (
+                                                    <span className="text-[11px] font-mono font-bold text-ef-accent">
+                                                        ✓ Selected
+                                                    </span>
+                                                )}
+                                            </div>
+                                            <div className="flex flex-wrap gap-1.5">
+                                                {formatModalStatPills(b.stats)}
+                                            </div>
+                                        </button>
+                                    );
+                                })
+                            )}
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
     );
 };

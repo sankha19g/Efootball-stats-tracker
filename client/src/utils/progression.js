@@ -1,4 +1,4 @@
-// Client-side Konami / PESDB Progression Engine
+// Client-side Konami / PESDB / eFHUB Progression Engine
 
 export const POSITION_LIST = ['GK', 'CB', 'LB', 'RB', 'DMF', 'CMF', 'LMF', 'RMF', 'AMF', 'LWF', 'RWF', 'SS', 'CF'];
 
@@ -8,12 +8,13 @@ export const POSITION_MAP = {
     'RWF': 10, 'SS': 11, 'CF': 12
 };
 
+// Exact eFHUB / Konami positional rating weights
 export const POSITION_WEIGHTS = {
     height: [186, 136, 49, 49, 61, 37, 12, 12, 37, 49, 49, 62, 99],
     offensive_awareness: [0, 14, 61, 61, 61, 98, 98, 98, 171, 159, 159, 173, 210],
     ball_control: [13, 27, 86, 86, 122, 171, 171, 171, 196, 159, 159, 210, 123],
-    dribbling: [0, 14, 61, 61, 37, 98, 122, 110, 122, 159, 159, 123, 62],
-    tight_possession: [0, 0, 37, 37, 24, 49, 61, 73, 73, 86, 86, 86, 37],
+    dribbling: [0, 14, 61, 61, 37, 98, 110, 122, 122, 159, 159, 123, 62],
+    tight_possession: [0, 0, 37, 37, 24, 49, 73, 61, 73, 86, 86, 86, 37],
     low_pass: [27, 41, 61, 61, 122, 208, 135, 135, 196, 73, 73, 99, 37],
     lofted_pass: [40, 68, 147, 147, 122, 159, 196, 196, 159, 98, 98, 74, 12],
     finishing: [0, 27, 24, 24, 37, 73, 86, 86, 184, 159, 159, 284, 358],
@@ -82,12 +83,12 @@ export const DEFAULT_CATEGORIES = {
     gk_2: {
         label: 'GK 2',
         iconKey: 'gk2',
-        stats: { gk_catching: 1, physical_contact: 1 }
+        stats: { gk_parrying: 1, gk_reach: 1 }
     },
     gk_3: {
         label: 'GK 3',
         iconKey: 'gk3',
-        stats: { gk_parrying: 1, gk_reflexes: 1, gk_reach: 1 }
+        stats: { gk_catching: 1, gk_reflexes: 1 }
     }
 };
 
@@ -135,6 +136,59 @@ export const STAT_GROUPS = {
     }
 };
 
+const STAT_ALIASES = {
+    offensive_awareness: ['offensive_awareness', 'offensiveAwareness', 'attacking_awareness', 'attackingAwareness'],
+    ball_control: ['ball_control', 'ballControl'],
+    dribbling: ['dribbling'],
+    tight_possession: ['tight_possession', 'tightPossession'],
+    low_pass: ['low_pass', 'lowPass'],
+    lofted_pass: ['lofted_pass', 'loftedPass'],
+    finishing: ['finishing'],
+    heading: ['heading'],
+    set_piece_taking: ['set_piece_taking', 'setPieceTaking'],
+    curl: ['curl'],
+    speed: ['speed'],
+    acceleration: ['acceleration'],
+    kicking_power: ['kicking_power', 'kickingPower'],
+    jumping: ['jumping', 'jump'],
+    physical_contact: ['physical_contact', 'physicalContact'],
+    balance: ['balance'],
+    stamina: ['stamina'],
+    defensive_awareness: ['defensive_awareness', 'defensiveAwareness'],
+    tackling: ['tackling', 'ball_winning', 'ballWinning'],
+    aggression: ['aggression'],
+    defensive_engagement: ['defensive_engagement', 'defensiveEngagement'],
+    gk_awareness: ['gk_awareness', 'gkAwareness'],
+    gk_catching: ['gk_catching', 'gkCatching'],
+    gk_parrying: ['gk_parrying', 'gkClearing', 'gk_clearing'],
+    gk_reflexes: ['gk_reflexes', 'gkReflexes'],
+    gk_reach: ['gk_reach', 'gkReach']
+};
+
+export function getStatValue(stats, key) {
+    if (!stats) return 40;
+    const candidates = STAT_ALIASES[key] || [key];
+    for (const c of candidates) {
+        if (stats[c] !== undefined && stats[c] !== null && stats[c] !== '') {
+            const num = Number(stats[c]);
+            if (!isNaN(num)) return num;
+        }
+    }
+    return 40;
+}
+
+export function parseWeakFootAccuracy(val) {
+    if (typeof val === 'number') return Math.max(1, Math.min(4, val));
+    const str = String(val || '').toLowerCase().trim();
+    if (str === 'very high' || str === '4') return 4;
+    if (str === 'high' || str === '3') return 3;
+    if (str === 'medium' || str === 'standard' || str === '2') return 2;
+    if (str === 'low' || str === 'very low' || str === '1') return 1;
+    const num = parseFloat(str);
+    if (!isNaN(num) && num > 0) return Math.max(1, Math.min(4, Math.round(num)));
+    return 2;
+}
+
 export function allocationCost(value) {
     value = Math.max(0, Math.floor(value));
     const completeGroups = Math.floor(value / 4);
@@ -146,76 +200,148 @@ export function nextAllocationCost(value) {
     return Math.floor(Math.max(0, value) / 4) + 1;
 }
 
+function i_clamp25(val) {
+    return val > 25 ? val - 25 : 0;
+}
+
 export function calculateRawOverall(stats, height, weakFootAccuracy = 2, positionIndex = 12) {
-    let total = (Number(height || 175) - 136) * (POSITION_WEIGHTS.height[positionIndex] || 0);
-    Object.keys(POSITION_WEIGHTS).forEach(stat => {
-        if (stat === 'height') return;
-        const statVal = Number(stats?.[stat] || 40);
-        const weight = POSITION_WEIGHTS[stat][positionIndex] || 0;
-        total += (statVal - 25) * weight;
-    });
-    const weakFootRating = Math.floor(59 * Number(weakFootAccuracy || 2) / 3 + 40);
-    total += (weakFootRating - 25) * 4 + 500;
-    return total / 1000;
+    const pos = Math.max(0, Math.min(12, Number(positionIndex) || 0));
+    // eFHUB formula: u(0) * i(height - 111) which equals height - 136 clamped at 0
+    let total = (POSITION_WEIGHTS.height[pos] || 0) * i_clamp25(Number(height || 175) - 111);
+
+    const statKeys = [
+        'offensive_awareness', 'ball_control', 'dribbling', 'tight_possession',
+        'low_pass', 'lofted_pass', 'finishing', 'set_piece_taking', 'curl',
+        'heading', 'defensive_awareness', 'tackling', 'aggression', 'kicking_power',
+        'speed', 'acceleration', 'physical_contact', 'balance', 'jumping',
+        'gk_awareness', 'gk_reach', 'gk_catching', 'gk_parrying', 'gk_reflexes',
+        'stamina', 'defensive_engagement'
+    ];
+
+    for (const stat of statKeys) {
+        const val = getStatValue(stats, stat);
+        const weight = POSITION_WEIGHTS[stat]?.[pos] || 0;
+        total += weight * i_clamp25(val);
+    }
+
+    const wfAcc = parseWeakFootAccuracy(weakFootAccuracy);
+    const weakFootRating = Math.floor(59 * wfAcc / 3 + 40);
+    total += 4 * i_clamp25(weakFootRating);
+
+    return Math.max(40, (total + 500) / 1000);
 }
 
 export function calculateOverallRating(stats, height, weakFootAccuracy = 2, positionIndex = 12) {
     const raw = calculateRawOverall(stats, height, weakFootAccuracy, positionIndex);
-    return Math.floor(raw + 0.5);
+    return Math.floor(raw);
 }
 
+export function calculateOverallRatingDecimal(stats, height, weakFootAccuracy = 2, positionIndex = 12) {
+    const raw = calculateRawOverall(stats, height, weakFootAccuracy, positionIndex);
+    return Math.round(100 * raw) / 100;
+}
+
+// Konami / eFHUB exact manager proficiency multiplier table (50 to 90+)
+export const MANAGER_SKILL_TABLE = [
+    0.65, 0.6675, 0.685, 0.7025, 0.72, 0.7375, 0.755, 0.7725, 0.79, 0.8075,
+    0.825, 0.8425, 0.86, 0.8775, 0.895, 0.9125, 0.93, 0.9475, 0.965, 0.9825,
+    1.0, 1.0, 1.01163, 1.01389, 1.015625, 1.01755, 1.01925, 1.02125, 1.02275, 1.0244,
+    1.026, 1.02725, 1.029, 1.03, 1.03196, 1.03275, 1.03375, 1.034091, 1.0355, 1.036,
+    1.0365, 1.036, 1.036, 1.036, 1.036, 1.036, 1.036, 1.036, 1.036, 1.036, 1.036
+];
+
+export const MANAGER_SKILL_DEFAULT = 70;
+export const MANAGER_SKILL_MIN = 70;
+export const MANAGER_SKILL_MAX = 90;
+
 export function applyManagerBoost(stats, proficiency = 88) {
+    if (!stats) return {};
+    const rating = Number(proficiency) || 70;
+    const index = Math.min(Math.max(0, rating - 50), MANAGER_SKILL_TABLE.length - 1);
+    const multiplier = MANAGER_SKILL_TABLE[index];
+    if (multiplier === 1) return { ...stats };
+
     const boosted = { ...stats };
-    const thresholds = proficiency >= 88 ? [40, 57, 85] : [40, 60, 85];
     Object.keys(boosted).forEach(key => {
         const val = Number(boosted[key] || 0);
-        const increase = thresholds.reduce((acc, th) => acc + (val >= th ? 1 : 0), 0);
-        boosted[key] = Math.min(99, val + increase);
+        if (val > 0) {
+            const increase = Math.floor(val * (multiplier - 1));
+            boosted[key] = Math.min(99, val + increase);
+        }
     });
     return boosted;
 }
 
+// eFHUB exact auto-max allocation algorithm
 export function optimizeAllocations(player, availablePoints, positionIndex) {
     const catDefs = player.categories || DEFAULT_CATEGORIES;
-    const catKeys = Object.keys(catDefs).filter(k => positionIndex === 0 || !k.startsWith('gk_'));
+    const catKeys = Object.keys(catDefs).filter(k => {
+        if (positionIndex === 0) {
+            return k.startsWith('gk') || k.includes('aerial');
+        }
+        return !k.startsWith('gk');
+    });
+
     const allocs = {};
     catKeys.forEach(k => allocs[k] = 0);
-
-    const totalUsed = (al) => catKeys.reduce((tot, k) => tot + allocationCost(al[k] || 0), 0);
+    let ptsLeft = availablePoints;
 
     const getStats = (al) => {
         const res = { ...player.baseStats };
         catKeys.forEach(k => {
             const amt = al[k] || 0;
-            Object.keys(catDefs[k].stats || {}).forEach(st => {
-                res[st] = Math.min(99, (res[st] || 0) + amt);
-            });
+            if (amt > 0) {
+                Object.keys(catDefs[k].stats || {}).forEach(st => {
+                    if (res[st] !== undefined) {
+                        res[st] = Math.min(99, (res[st] || 0) + amt);
+                    }
+                });
+            }
         });
         return res;
     };
 
-    while (totalUsed(allocs) < availablePoints) {
+    // Pass 1: Greedy marginal overall rating maximization
+    while (ptsLeft > 0) {
+        let bestKey = null;
+        let maxGain = -Infinity;
         const currentStats = getStats(allocs);
         const currentRawOvr = calculateRawOverall(currentStats, player.height, player.weakFootAccuracy, positionIndex);
-        const currentUsed = totalUsed(allocs);
-        let bestKey = null;
-        let bestGain = -1;
 
-        catKeys.forEach(k => {
-            const cost = nextAllocationCost(allocs[k]);
-            if (currentUsed + cost > availablePoints) return;
-            const testAl = { ...allocs, [k]: allocs[k] + 1 };
+        for (const k of catKeys) {
+            const curVal = allocs[k] || 0;
+            if (curVal >= 25) continue;
+            const cost = nextAllocationCost(curVal);
+            if (cost > ptsLeft) continue;
+
+            const testAl = { ...allocs, [k]: curVal + 1 };
             const testStats = getStats(testAl);
             const testRawOvr = calculateRawOverall(testStats, player.height, player.weakFootAccuracy, positionIndex);
             const gain = (testRawOvr - currentRawOvr) / cost;
-            if (gain > bestGain) {
-                bestGain = gain;
+
+            if (gain > maxGain) {
+                maxGain = gain;
                 bestKey = k;
             }
-        });
+        }
 
-        if (!bestKey) break;
+        if (bestKey === null || maxGain <= 0) break;
         allocs[bestKey]++;
+        ptsLeft -= nextAllocationCost(allocs[bestKey] - 1);
+    }
+
+    // Pass 2: eFHUB Leftover Points Fallback
+    // Spend remaining points sequentially across categories so zero points are left unallocated
+    if (ptsLeft > 0) {
+        for (const k of catKeys) {
+            while ((allocs[k] || 0) < 25 && ptsLeft > 0) {
+                const cost = nextAllocationCost(allocs[k] || 0);
+                if (cost > ptsLeft) break;
+                allocs[k]++;
+                ptsLeft -= cost;
+            }
+            if (ptsLeft === 0) break;
+        }
     }
 
     return allocs;

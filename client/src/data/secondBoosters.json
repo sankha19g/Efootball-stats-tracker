@@ -1,0 +1,379 @@
+[
+  {
+    "id": 100,
+    "name": "Accuracy +1",
+    "baseName": "Accuracy",
+    "tier": "+1",
+    "magnitude": 1,
+    "stats": {
+      "low_pass": 1,
+      "lofted_pass": 1,
+      "finishing": 1,
+      "kicking_power": 1
+    }
+  },
+  {
+    "id": 52,
+    "name": "Aerial +1",
+    "baseName": "Aerial",
+    "tier": "+1",
+    "magnitude": 1,
+    "stats": {
+      "finishing": 1,
+      "heading": 1,
+      "physical_contact": 1,
+      "jumping": 1
+    }
+  },
+  {
+    "id": 101,
+    "name": "Aerial Block +1",
+    "baseName": "Aerial Block",
+    "tier": "+1",
+    "magnitude": 1,
+    "stats": {
+      "heading": 1,
+      "defensive_awareness": 1,
+      "physical_contact": 1,
+      "jumping": 1
+    }
+  },
+  {
+    "id": 58,
+    "name": "Agility +1",
+    "baseName": "Agility",
+    "tier": "+1",
+    "magnitude": 1,
+    "stats": {
+      "speed": 1,
+      "acceleration": 1,
+      "balance": 1,
+      "stamina": 1
+    }
+  },
+  {
+    "id": 103,
+    "name": "Balancer +1",
+    "baseName": "Balancer",
+    "tier": "+1",
+    "magnitude": 1,
+    "stats": {
+      "offensive_awareness": 1,
+      "defensive_awareness": 1,
+      "acceleration": 1,
+      "stamina": 1
+    }
+  },
+  {
+    "id": 104,
+    "name": "Ball Protection +1",
+    "baseName": "Ball Protection",
+    "tier": "+1",
+    "magnitude": 1,
+    "stats": {
+      "ball_control": 1,
+      "tight_possession": 1,
+      "balance": 1,
+      "physical_contact": 1
+    }
+  },
+  {
+    "id": 54,
+    "name": "Ball-carrying +1",
+    "baseName": "Ball-carrying",
+    "tier": "+1",
+    "magnitude": 1,
+    "stats": {
+      "dribbling": 1,
+      "tight_possession": 1,
+      "speed": 1,
+      "balance": 1
+    }
+  },
+  {
+    "id": 105,
+    "name": "Breakthrough +1",
+    "baseName": "Breakthrough",
+    "tier": "+1",
+    "magnitude": 1,
+    "stats": {
+      "dribbling": 1,
+      "kicking_power": 1,
+      "speed": 1,
+      "physical_contact": 1
+    }
+  },
+  {
+    "id": 102,
+    "name": "Counter +1",
+    "baseName": "Counter",
+    "tier": "+1",
+    "magnitude": 1,
+    "stats": {
+      "low_pass": 1,
+      "defensive_engagement": 1,
+      "tackling": 1,
+      "physical_contact": 1
+    }
+  },
+  {
+    "id": 65,
+    "name": "Crossing +1",
+    "baseName": "Crossing",
+    "tier": "+1",
+    "magnitude": 1,
+    "stats": {
+      "lofted_pass": 1,
+      "curl": 1,
+      "speed": 1,
+      "stamina": 1
+    }
+  },
+  {
+    "id": 56,
+    "name": "Defending +1",
+    "baseName": "Defending",
+    "tier": "+1",
+    "magnitude": 1,
+    "stats": {
+      "defensive_awareness": 1,
+      "tackling": 1,
+      "acceleration": 1,
+      "jumping": 1
+    }
+  },
+  {
+    "id": 57,
+    "name": "Duelling +1",
+    "baseName": "Duelling",
+    "tier": "+1",
+    "magnitude": 1,
+    "stats": {
+      "defensive_awareness": 1,
+      "tackling": 1,
+      "speed": 1,
+      "stamina": 1
+    }
+  },
+  {
+    "id": 66,
+    "name": "Fantasista +1",
+    "baseName": "Fantasista",
+    "tier": "+1",
+    "magnitude": 1,
+    "stats": {
+      "ball_control": 1,
+      "dribbling": 1,
+      "finishing": 1,
+      "balance": 1
+    }
+  },
+  {
+    "id": 51,
+    "name": "Free-kick Taking +1",
+    "baseName": "Free-kick Taking",
+    "tier": "+1",
+    "magnitude": 1,
+    "stats": {
+      "finishing": 1,
+      "set_piece_taking": 1,
+      "curl": 1,
+      "kicking_power": 1
+    }
+  },
+  {
+    "id": 60,
+    "name": "Goalkeeping +1",
+    "baseName": "Goalkeeping",
+    "tier": "+1",
+    "magnitude": 1,
+    "stats": {
+      "gk_awareness": 1,
+      "gk_catching": 1,
+      "gk_parrying": 1,
+      "gk_reflexes": 1
+    }
+  },
+  {
+    "id": 63,
+    "name": "Hard Worker +1",
+    "baseName": "Hard Worker",
+    "tier": "+1",
+    "magnitude": 1,
+    "stats": {
+      "aggression": 1,
+      "acceleration": 1,
+      "physical_contact": 1,
+      "stamina": 1
+    }
+  },
+  {
+    "id": 106,
+    "name": "Off the Ball +1",
+    "baseName": "Off the Ball",
+    "tier": "+1",
+    "magnitude": 1,
+    "stats": {
+      "offensive_awareness": 1,
+      "speed": 1,
+      "acceleration": 1,
+      "stamina": 1
+    }
+  },
+  {
+    "id": 107,
+    "name": "Offence Creator +1",
+    "baseName": "Offence Creator",
+    "tier": "+1",
+    "magnitude": 1,
+    "stats": {
+      "offensive_awareness": 1,
+      "ball_control": 1,
+      "low_pass": 1,
+      "kicking_power": 1
+    }
+  },
+  {
+    "id": 53,
+    "name": "Passing +1",
+    "baseName": "Passing",
+    "tier": "+1",
+    "magnitude": 1,
+    "stats": {
+      "low_pass": 1,
+      "lofted_pass": 1,
+      "curl": 1,
+      "kicking_power": 1
+    }
+  },
+  {
+    "id": 59,
+    "name": "Physicality +1",
+    "baseName": "Physicality",
+    "tier": "+1",
+    "magnitude": 1,
+    "stats": {
+      "balance": 1,
+      "physical_contact": 1,
+      "jumping": 1,
+      "stamina": 1
+    }
+  },
+  {
+    "id": 108,
+    "name": "Rebuilding +1",
+    "baseName": "Rebuilding",
+    "tier": "+1",
+    "magnitude": 1,
+    "stats": {
+      "low_pass": 1,
+      "defensive_awareness": 1,
+      "defensive_engagement": 1,
+      "aggression": 1
+    }
+  },
+  {
+    "id": 109,
+    "name": "Regista +1",
+    "baseName": "Regista",
+    "tier": "+1",
+    "magnitude": 1,
+    "stats": {
+      "tight_possession": 1,
+      "low_pass": 1,
+      "defensive_awareness": 1,
+      "tackling": 1
+    }
+  },
+  {
+    "id": 64,
+    "name": "Saving +1",
+    "baseName": "Saving",
+    "tier": "+1",
+    "magnitude": 1,
+    "stats": {
+      "gk_awareness": 1,
+      "gk_parrying": 1,
+      "gk_reflexes": 1,
+      "gk_reach": 1
+    }
+  },
+  {
+    "id": 50,
+    "name": "Shooting +1",
+    "baseName": "Shooting",
+    "tier": "+1",
+    "magnitude": 1,
+    "stats": {
+      "ball_control": 1,
+      "finishing": 1,
+      "kicking_power": 1,
+      "physical_contact": 1
+    }
+  },
+  {
+    "id": 62,
+    "name": "Shutdown +1",
+    "baseName": "Shutdown",
+    "tier": "+1",
+    "magnitude": 1,
+    "stats": {
+      "defensive_awareness": 1,
+      "defensive_engagement": 1,
+      "tackling": 1,
+      "speed": 1
+    }
+  },
+  {
+    "id": 110,
+    "name": "Stealing +1",
+    "baseName": "Stealing",
+    "tier": "+1",
+    "magnitude": 1,
+    "stats": {
+      "tackling": 1,
+      "aggression": 1,
+      "acceleration": 1,
+      "physical_contact": 1
+    }
+  },
+  {
+    "id": 111,
+    "name": "Strength +1",
+    "baseName": "Strength",
+    "tier": "+1",
+    "magnitude": 1,
+    "stats": {
+      "kicking_power": 1,
+      "speed": 1,
+      "physical_contact": 1,
+      "jumping": 1
+    }
+  },
+  {
+    "id": 61,
+    "name": "Striker's Instinct +1",
+    "baseName": "Striker's Instinct",
+    "tier": "+1",
+    "magnitude": 1,
+    "stats": {
+      "offensive_awareness": 1,
+      "ball_control": 1,
+      "finishing": 1,
+      "acceleration": 1
+    }
+  },
+  {
+    "id": 55,
+    "name": "Technique +1",
+    "baseName": "Technique",
+    "tier": "+1",
+    "magnitude": 1,
+    "stats": {
+      "ball_control": 1,
+      "dribbling": 1,
+      "tight_possession": 1,
+      "low_pass": 1
+    }
+  }
+]

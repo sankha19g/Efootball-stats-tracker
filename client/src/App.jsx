@@ -47,6 +47,7 @@ const BuildsPage = lazy(() => import('./pages/BuildsPage'));
 const ExtensionsPage = lazy(() => import('./pages/ExtensionsPage'));
 const UpdateScrappings = lazy(() => import('./pages/UpdateScrappings'));
 const POTWRanker = lazy(() => import('./pages/POTWRanker'));
+const ManagersView = lazy(() => import('./pages/ManagersView'));
 
 const parseEfDate = (dateStr) => {
   if (!dateStr) return null;
@@ -2217,7 +2218,7 @@ function App() {
           className={`
           transition-all duration-500 ease-in-out
           ${isSidebarOpen ? 'md:ml-[200px] md:w-[calc(100%-200px)] ml-0 w-full' : 'ml-0 w-full'}
-          min-h-screen ${view === 'settings' ? 'pt-32 md:pt-24 p-0' : (view === 'compare' || view === 'random-chooser' || view === 'screenshots' || view === 'quick-links' || view === 'profile-stats' || view === 'brochure' || view === 'potw-ranker') ? 'pt-32 md:pt-20 p-3 md:p-8' : 'pt-32 md:pt-28 p-3 md:p-8'}
+          min-h-screen ${view === 'settings' ? 'pt-32 md:pt-24 p-0' : (view === 'compare' || view === 'random-chooser' || view === 'screenshots' || view === 'quick-links' || view === 'profile-stats' || view === 'brochure' || view === 'potw-ranker' || view === 'managers') ? 'pt-32 md:pt-20 p-3 md:p-8' : 'pt-32 md:pt-28 p-3 md:p-8'}
         `}
         >
           {view === 'settings' && (
@@ -3901,6 +3902,15 @@ function App() {
                     user={user}
                     isSidebarOpen={isSidebarOpen}
                     onBack={() => setView('list')}
+                  />
+                )}
+
+                {view === 'managers' && (
+                  <ManagersView
+                    onBack={() => setView('list')}
+                    user={user}
+                    showAlert={showAlert}
+                    showConfirm={showConfirm}
                   />
                 )}
               </>
