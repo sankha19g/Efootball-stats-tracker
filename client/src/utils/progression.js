@@ -2,6 +2,26 @@
 
 export const POSITION_LIST = ['GK', 'CB', 'LB', 'RB', 'DMF', 'CMF', 'LMF', 'RMF', 'AMF', 'LWF', 'RWF', 'SS', 'CF'];
 
+/**
+ * Determines if a card is a POTW/Trending card strictly by cardType/card_type (never by level cap).
+ */
+export function isPotwCard(player) {
+    const ct = String(player?.cardType || player?.card_type || '').trim().toLowerCase();
+    return ct === 'potw' || ct.includes('potw') || ct === 'trending' || ct === 'trendstars';
+}
+
+/**
+ * Returns true if the player is NOT a POTW/Trending card and has an effective level cap of 1
+ * (either maxLevel <= 1 or missing/unset maxLevel which defaults to 1).
+ */
+export function isNonPotwLevelCapOne(player) {
+    if (!player || isPotwCard(player)) return false;
+    const raw = player.maxLevel ?? player.max_level;
+    if (raw === undefined || raw === null || raw === '') return true;
+    const num = Number(raw);
+    return !Number.isFinite(num) || num <= 1;
+}
+
 export const POSITION_MAP = {
     'GK': 0, 'CB': 1, 'LB': 2, 'RB': 3, 'DMF': 4,
     'CMF': 5, 'LMF': 6, 'RMF': 7, 'AMF': 8, 'LWF': 9,
@@ -404,38 +424,122 @@ export function getStatColorClass(val) {
     return getAttributeTier(val).textColor;
 }
 
-/**
- * Calculates a player's fully boosted overall rating:
- * trained max stats + manager boost + manager booster stats + card booster slots.
- */
-export function calculateBoostedOverallRating(player, options = {}) {
-    if (!player) return 0;
-    const posIdx = POSITION_MAP[player.position] !== undefined ? POSITION_MAP[player.position] : 12;
+export function getProgressionIcon(key) {
+    const filenameMap = {
+        shooting: 'shooting.png',
+        passing: 'passing.png',
+        dribbling: 'dribbling.png',
+        dexterity: 'dexterity.png',
+        lower_body_strength: 'lower-body-strength.png',
+        lowerBody: 'lower-body-strength.png',
+        aerial_strength: 'aerial-strength.png',
+        aerial: 'aerial-strength.png',
+        defending: 'defending.png',
+        gk_1: 'gk1.png',
+        gk1: 'gk1.png',
+        gk_2: 'gk2.png',
+        gk2: 'gk2.png',
+        gk_3: 'gk3.png',
+        gk3: 'gk3.png'
+    };
+    return `https://efhub.com/icons/progression/${filenameMap[key] || (key + '.png')}`;
+}
 
-    // 1. Obtain trained stats from baseStats + progression allocations
-    // NOTE: We do NOT use player.maxStats directly because in the database,
-    // maxStats already includes booster stats, which would lead to double-counting boosters!
+export function getSortedCategoryKeys(catDefs = DEFAULT_CATEGORIES, posIndex = 12) {
+    const getProgressionRank = (key) => {
+        const k = key.toLowerCase().replace(/_/g, '');
+        if (k === 'shooting') return 0;
+        if (k === 'passing') return 1;
+        if (k === 'dribbling') return 2;
+        if (k === 'dexterity') return 3;
+        if (k === 'lowerbodystrength' || k === 'lowerbody') return 4;
+        if (k === 'aerialstrength' || k === 'aerial') return 5;
+        if (k === 'defending') return 6;
+        if (k === 'gk1') return 7;
+        if (k === 'gk2') return 8;
+        if (k === 'gk3') return 9;
+        return 99;
+    };
+
+    const keys = Object.keys(catDefs).filter(k => {
+        if (posIndex !== 0 && k.toLowerCase().startsWith('gk')) return false;
+        return true;
+    });
+    return keys.sort((a, b) => getProgressionRank(a) - getProgressionRank(b));
+}
+
+export function extractPlayerPhysique(player) {
+    if (player?.physique && Object.keys(player.physique).length > 0) return player.physique;
+    const s = player?.staticStats || {};
+    if (!player?.staticStats || Object.keys(s).length === 0) return null;
+    return {
+        armLength: s.arm_length ?? 7,
+        shoulderWidth: s.shoulder_width ?? 7,
+        neckLength: s.neck_length ?? 7,
+        chestMeasurement: s.chest_measurement ?? 5,
+        neckSize: s.neck_size ?? 5,
+        shoulderHeight: s.shoulder_height ?? 9,
+        legLength: s.leg_length ?? 8,
+        thighSize: s.thigh_size ?? 6,
+        waistSize: s.waist_size ?? 5,
+        armSize: s.arm_size ?? 5,
+        calfSize: s.calf_size ?? 6
+    };
+}
+
+export function extractPlayerDerivedPhysics(player) {
+    if (player?.derivedPhysics && Object.keys(player.derivedPhysics).length > 0) return player.derivedPhysics;
+    const s = player?.staticStats || {};
+    if (!player?.staticStats || Object.keys(s).length === 0) return null;
+    return {
+        legCoverageRadius: s.leg_coverage_radius ?? 180.0,
+        armCoverageRadius: s.arm_coverage_radius ?? 170.0,
+        jumpingHeight: s.jump_height ?? 265.0,
+        torsoCollision: s.torso_collision ?? 52.0,
+        legLengthHeight: s.leg_length_height ?? (player?.height || 185)
+    };
+}
+
+/**
+ * Computes full live stats & overall rating for a player across BASE / MAX / BOOSTED modes.
+ */
+export function computePlayerProgressionState(player, options = {}) {
+    if (!player) return { stats: null, rawOverall: 0, overall: 0, hasBaseStats: false };
+
+    const posIdx = options.posIndex !== undefined
+        ? options.posIndex
+        : (typeof player.position === 'number'
+            ? player.position
+            : (POSITION_MAP[player.position] !== undefined ? POSITION_MAP[player.position] : 12));
+
+    const mode = options.mode || 'boosted'; // 'base' | 'max' | 'boosted'
+    const hasBaseStats = Boolean(player.baseStats && Object.keys(player.baseStats).length > 0);
+    const hasMaxStats = Boolean(player.maxStats && Object.keys(player.maxStats).length > 0);
+
     let stats = null;
-    if (player.baseStats && Object.keys(player.baseStats).length > 0) {
+    if (hasBaseStats) {
         const catDefs = player.categories || DEFAULT_CATEGORIES;
-        const catKeys = Object.keys(catDefs).filter(k => {
-            if (posIdx !== 0 && k.toLowerCase().startsWith('gk')) return false;
-            return true;
-        });
-        const allocs = player.progressionAllocations || optimizeAllocations(player, ((player.maxLevel || 1) - 1) * 2, posIdx);
+        const catKeys = getSortedCategoryKeys(catDefs, posIdx);
+        const isPotw = isPotwCard(player);
+        const maxLevel = isPotw ? 1 : Math.max(1, Number(options.maxLevel ?? player.maxLevel) || 1);
+        const availablePoints = (maxLevel - 1) * 2;
+        const allocs = mode === 'base'
+            ? {}
+            : (options.allocations || player.progressionAllocations || (availablePoints > 0 ? optimizeAllocations(player, availablePoints, posIdx) : {}));
+
         stats = { ...player.baseStats };
-        catKeys.forEach(k => {
-            const amt = allocs[k] || 0;
-            const targetStats = catDefs[k]?.stats || {};
-            Object.keys(targetStats).forEach(st => {
-                if (stats[st] !== undefined) {
-                    stats[st] = Math.min(99, (stats[st] || 0) + amt);
-                }
+        if (mode !== 'base') {
+            catKeys.forEach(k => {
+                const amt = allocs[k] || 0;
+                const targetStats = catDefs[k]?.stats || {};
+                Object.keys(targetStats).forEach(st => {
+                    if (stats[st] !== undefined) {
+                        stats[st] = Math.min(99, (stats[st] || 0) + amt);
+                    }
+                });
             });
-        });
-    } else if (player.maxStats && Object.keys(player.maxStats).length > 0) {
-        // Fallback for legacy players without baseStats:
-        // Strip out booster stats if present so we don't double count
+        }
+    } else if (hasMaxStats && mode !== 'base') {
         stats = { ...player.maxStats };
         const b1 = player.boosters?.find(b => b.slot === 1) || player.boosters?.[0];
         if (b1?.stats && typeof b1.stats === 'object' && !Array.isArray(b1.stats)) {
@@ -446,45 +550,47 @@ export function calculateBoostedOverallRating(player, options = {}) {
             });
         }
     } else {
-        return Number(player.rating || player.databaseMaxOverall || 0);
+        const fallbackOvr = Number(player.rating || player.databaseMaxOverall || 0);
+        return { stats: null, rawOverall: fallbackOvr, overall: fallbackOvr, hasBaseStats: false };
     }
 
-    // 2. Manager Proficiency Boost (Default to active manager or 88)
-    const managerProf = Number(options.managerProficiency) || 88;
-    if (managerProf > 70) {
+    // Manager Proficiency Boost (capped at 99)
+    const managerProf = options.managerProficiency !== undefined ? Number(options.managerProficiency) : 88;
+    if ((mode === 'boosted' || options.applyManagerWhenMax) && managerProf > 70) {
         const boosted = applyManagerBoost(stats, managerProf);
         Object.keys(boosted).forEach(st => {
             stats[st] = Math.min(99, boosted[st]);
         });
     }
 
-    // 3. Apply active player boosters (Slot 1 & Slot 2)
-    const booster1 = player.boosters?.find(b => b.slot === 1) || player.boosters?.[0] || null;
+    // Active Player Boosters (Slot 1 & Slot 2, uncapped)
+    const booster1 = options.booster1 !== undefined
+        ? options.booster1
+        : (player.boosters?.find(b => b.slot === 1) || player.boosters?.[0] || null);
     const defaultBooster2 = player.boosters?.find(b => b.slot === 2) || (player.boosters && player.boosters.length > 1 ? player.boosters[1] : null);
+    const booster2 = options.booster2 !== undefined ? options.booster2 : defaultBooster2;
 
     const activeSlots = options.activeBoosterSlots || {
         1: true,
-        2: Boolean(defaultBooster2 && defaultBooster2.stats && !Array.isArray(defaultBooster2.stats) && Object.keys(defaultBooster2.stats).length > 0)
+        2: Boolean(booster2 && booster2.stats && !Array.isArray(booster2.stats) && Object.keys(booster2.stats).length > 0)
     };
 
-    if (activeSlots[1] && booster1?.stats && typeof booster1.stats === 'object' && !Array.isArray(booster1.stats)) {
-        Object.keys(booster1.stats).forEach(st => {
-            if (stats[st] !== undefined) {
-                stats[st] = (stats[st] || 0) + (Number(booster1.stats[st]) || 0);
-            }
-        });
+    if (mode !== 'base') {
+        [booster1 && { slot: 1, ...booster1 }, booster2 && { slot: 2, ...booster2 }]
+            .filter(Boolean)
+            .forEach(b => {
+                if (activeSlots[b.slot] && b.stats && typeof b.stats === 'object' && !Array.isArray(b.stats)) {
+                    Object.keys(b.stats).forEach(st => {
+                        if (stats[st] !== undefined) {
+                            stats[st] = (stats[st] || 0) + (Number(b.stats[st]) || 0);
+                        }
+                    });
+                }
+            });
     }
 
-    if (activeSlots[2] && defaultBooster2?.stats && typeof defaultBooster2.stats === 'object' && !Array.isArray(defaultBooster2.stats)) {
-        Object.keys(defaultBooster2.stats).forEach(st => {
-            if (stats[st] !== undefined) {
-                stats[st] = (stats[st] || 0) + (Number(defaultBooster2.stats[st]) || 0);
-            }
-        });
-    }
-
-    // 4. Apply Manager Booster Stats (e.g. Tackling +1, Low Pass +1)
-    if (options.managerBoosters && Array.isArray(options.managerBoosters)) {
+    // Manager Booster Stats (e.g. Tackling +1)
+    if (mode === 'boosted' && Array.isArray(options.managerBoosters)) {
         options.managerBoosters.forEach(b => {
             if (b.stat && b.value && stats[b.stat] !== undefined) {
                 stats[b.stat] = (stats[b.stat] || 0) + (Number(b.value) || 0);
@@ -492,6 +598,26 @@ export function calculateBoostedOverallRating(player, options = {}) {
         });
     }
 
-    const raw = calculateRawOverall(stats, player.height, player.weakFootAccuracy, posIdx);
-    return Math.floor(raw);
+    const rawOverall = calculateRawOverall(stats, player.height, player.weakFootAccuracy, posIdx);
+    return {
+        stats,
+        rawOverall,
+        overall: Math.floor(rawOverall),
+        hasBaseStats
+    };
+}
+
+/**
+ * Calculates a player's fully boosted overall rating:
+ * trained max stats + manager boost + manager booster stats + card booster slots.
+ */
+export function calculateBoostedOverallRating(player, options = {}) {
+    if (!player) return 0;
+    const result = computePlayerProgressionState(player, {
+        mode: 'boosted',
+        managerProficiency: options.managerProficiency ?? 88,
+        managerBoosters: options.managerBoosters || [],
+        activeBoosterSlots: options.activeBoosterSlots
+    });
+    return result.overall || Number(player.rating || player.databaseMaxOverall || 0);
 }

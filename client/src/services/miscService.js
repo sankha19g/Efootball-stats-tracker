@@ -2,6 +2,7 @@ import { db, storage } from '../firebase/firebase';
 import {
     collection,
     addDoc,
+    updateDoc,
     deleteDoc,
     doc,
     getDocs,
@@ -88,6 +89,18 @@ export const addLink = async (userId, linkData) => {
     });
 
     return { id: docRef.id, ...linkData };
+};
+
+export const updateLink = async (userId, linkId, linkData) => {
+    if (!userId || !linkId) throw new Error("User not authenticated or missing link ID");
+
+    const linkRef = doc(db, `users/${userId}/links`, linkId);
+    const payload = {
+        ...linkData,
+        updatedAt: new Date().toISOString()
+    };
+    await updateDoc(linkRef, payload);
+    return { id: linkId, ...payload };
 };
 
 export const deleteLink = async (userId, linkId) => {

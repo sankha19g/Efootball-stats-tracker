@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { PLAYSTYLES, OFFENSIVE_PLAYSTYLES, DEFENSIVE_PLAYSTYLES, getOffensivePlaystyle, getDefensivePlaystyle, TOP_LEAGUES, SPECIAL_SKILLS, PLAYER_SKILLS, ALL_SKILLS, normalizeSkillName, getCanonicalSkillName, isSpecialSkill, dedupeSkills, cleanPlayerSkills } from '../constants';
+import { PLAYSTYLES, OFFENSIVE_PLAYSTYLES, DEFENSIVE_PLAYSTYLES, getOffensivePlaystyle, getDefensivePlaystyle, TOP_LEAGUES, SPECIAL_SKILLS, PLAYER_SKILLS, ALL_SKILLS, CARD_TYPES, normalizeSkillName, getCanonicalSkillName, isSpecialSkill, dedupeSkills, cleanPlayerSkills, normalizeCardType, getPlayerCardType } from '../constants';
 import { searchLeagues, searchTeams, searchCountries, getFlagUrl } from '../services/footballApi';
 import SavedProgressionsModal from './SavedProgressionsModal';
 import { saveAutoMergeRules } from '../services/playerService';
@@ -9,7 +9,7 @@ import { ChartSpline, Settings } from 'lucide-react';
 import { DualPlaystyles } from './DualPlaystyles';
 import { PlaystylePopup } from './PlaystylePopup';
 import { PlayerProgressionTab } from './PlayerProgressionTab';
-import { calculateBoostedOverallRating } from '../utils/progression';
+import { calculateBoostedOverallRating, isPotwCard } from '../utils/progression';
 import { getActiveManagerId, getManagers } from '../services/managerService';
 
 const parseEfDate = (dateStr) => {
@@ -122,6 +122,16 @@ const PlayerDetailsModal = ({ player, players = [], onClose, onUpdate, onSelectP
     }, [player, formData, liveProgressionRating, managerUpdateCount]);
 
     const [modalPage, setModalPage] = useState(initialModalPage); // 0: Overview, 1: Comparison, 2: Skills, 3: Builds, 4: Versions
+    const isPotw = useMemo(() => isPotwCard({ cardType: formData.cardType || player?.cardType || player?.card_type }), [formData.cardType, player]);
+
+    useEffect(() => {
+        if (isPotw && modalPage === 3) {
+            setModalPage(0);
+        }
+        if (isPotw) {
+            setActiveAdditionalSlot(null);
+        }
+    }, [isPotw, modalPage]);
     const [versions, setVersions] = useState([]);
     const [loadingVersions, setLoadingVersions] = useState(false);
     const [skills, setSkills] = useState(() => {
@@ -981,7 +991,7 @@ const PlayerDetailsModal = ({ player, players = [], onClose, onUpdate, onSelectP
         if (comparisonContext === 'club') filteredPlayers = filteredPlayers.filter(p => p.club === player.club);
         if (comparisonContext === 'country') filteredPlayers = filteredPlayers.filter(p => p.nationality === player.nationality);
         if (comparisonContext === 'playstyle') filteredPlayers = filteredPlayers.filter(p => p.playstyle === player.playstyle);
-        if (comparisonContext === 'card_type') filteredPlayers = filteredPlayers.filter(p => (p.cardType || p.card_type || 'base').toLowerCase() === (player.cardType || player.card_type || 'base').toLowerCase());
+        if (comparisonContext === 'card_type') filteredPlayers = filteredPlayers.filter(p => getPlayerCardType(p) === getPlayerCardType(player));
         if (comparisonContext === 'versions') filteredPlayers = filteredPlayers.filter(p => p.name && player.name && p.name.toLowerCase() === player.name.toLowerCase());
 
         const sorted = [...filteredPlayers].sort((a, b) => getValue(b) - getValue(a));
@@ -1103,11 +1113,11 @@ const PlayerDetailsModal = ({ player, players = [], onClose, onUpdate, onSelectP
             },
             {
                 key: 'cardType',
-                label: player.cardType,
+                label: normalizeCardType(player.cardType || player.card_type),
                 groupLabel: 'Card Type',
                 emoji: '🃏',
                 filter: p => (p.cardType || p.card_type) && (player.cardType || player.card_type) &&
-                    (p.cardType || p.card_type) === (player.cardType || player.card_type)
+                    getPlayerCardType(p) === getPlayerCardType(player)
             },
             // ── Compound groups (top-1 only) ──────────────────────────────────
             {
@@ -1256,34 +1266,48 @@ const PlayerDetailsModal = ({ player, players = [], onClose, onUpdate, onSelectP
     }, [playerAwards, awardFilter]);
 
     const getCardStyles = (type) => {
-        switch (type?.toLowerCase()) {
-            case 'legendary': return {
+        switch (normalizeCardType(type)) {
+            case 'Legendary': return {
                 bg: 'bg-gradient-to-b from-[#1a1608] to-[#0a0a0c] border-yellow-500/20',
                 glow: 'shadow-[0_0_50px_rgba(234,179,8,0.15)]',
                 accent: 'text-yellow-500',
                 leak: 'from-yellow-500/10 via-transparent to-transparent',
                 flare: 'bg-yellow-400/5'
             };
-            case 'epic': return {
+            case 'Epic': return {
                 bg: 'bg-gradient-to-b from-[#081a12] to-[#0a0a0c] border-green-500/20',
                 glow: 'shadow-[0_0_50px_rgba(34,197,94,0.15)]',
                 accent: 'text-green-500',
                 leak: 'from-green-500/10 via-transparent to-transparent',
                 flare: 'bg-green-400/5'
             };
-            case 'potw': return {
+            case 'POTW': return {
                 bg: 'bg-gradient-to-b from-[#081a1a] to-[#0a0a0c] border-cyan-500/20',
                 glow: 'shadow-[0_0_50px_rgba(6,182,212,0.15)]',
                 accent: 'text-cyan-500',
                 leak: 'from-cyan-500/10 via-transparent to-transparent',
                 flare: 'bg-cyan-400/5'
             };
-            case 'featured': return {
+            case 'Highlight': return {
                 bg: 'bg-gradient-to-b from-[#14081a] to-[#0a0a0c] border-purple-500/20',
                 glow: 'shadow-[0_0_50px_rgba(168,85,247,0.15)]',
                 accent: 'text-purple-500',
                 leak: 'from-purple-500/10 via-transparent to-transparent',
                 flare: 'bg-purple-400/5'
+            };
+            case 'Show Time': return {
+                bg: 'bg-gradient-to-b from-[#1a0816] to-[#0a0a0c] border-pink-500/20',
+                glow: 'shadow-[0_0_50px_rgba(236,72,153,0.15)]',
+                accent: 'text-pink-500',
+                leak: 'from-pink-500/10 via-transparent to-transparent',
+                flare: 'bg-pink-400/5'
+            };
+            case 'Big Time': return {
+                bg: 'bg-gradient-to-b from-[#1a0f08] to-[#0a0a0c] border-orange-500/20',
+                glow: 'shadow-[0_0_50px_rgba(249,115,22,0.15)]',
+                accent: 'text-orange-500',
+                leak: 'from-orange-500/10 via-transparent to-transparent',
+                flare: 'bg-orange-400/5'
             };
             default: return {
                 bg: 'bg-gradient-to-b from-[#0a121a] to-[#0a0a0c] border-blue-500/20',
@@ -1747,12 +1771,16 @@ const PlayerDetailsModal = ({ player, players = [], onClose, onUpdate, onSelectP
                                                 <div className="flex items-center gap-1.5">
                                                     {item.icon && <img src={item.icon} className={`${item.isFlag ? 'w-4 h-2.5 object-cover rounded-sm' : 'w-3.5 h-3.5 object-contain'} opacity-80`} alt="" />}
                                                     <span className={`text-[13px] font-medium tracking-tight font-inter ${item.highlight ? 'text-ef-accent' :
-                                                        item.isType ? (
-                                                            formData.cardType === 'Legendary' ? 'text-yellow-400' :
-                                                                formData.cardType === 'Epic' ? 'text-green-400' :
-                                                                    formData.cardType === 'Featured' ? 'text-purple-400' :
-                                                                        formData.cardType === 'POTW' ? 'text-cyan-400' : 'text-blue-400'
-                                                        ) : 'text-white/80'}`}>
+                                                        item.isType ? (() => {
+                                                            const ct = normalizeCardType(formData.cardType);
+                                                            if (ct === 'Legendary') return 'text-yellow-400';
+                                                            if (ct === 'Epic') return 'text-green-400';
+                                                            if (ct === 'Highlight') return 'text-purple-400';
+                                                            if (ct === 'POTW') return 'text-cyan-400';
+                                                            if (ct === 'Show Time') return 'text-pink-400';
+                                                            if (ct === 'Big Time') return 'text-orange-400';
+                                                            return 'text-blue-400';
+                                                        })() : 'text-white/80'}`}>
                                                         {item.value || 'N/A'}
                                                     </span>
                                                 </div>
@@ -1825,8 +1853,8 @@ const PlayerDetailsModal = ({ player, players = [], onClose, onUpdate, onSelectP
                                                     </div>
                                                     <div className="flex flex-col gap-1.5">
                                                         <label className="text-[10px] font-black uppercase tracking-widest opacity-40 ml-1">Card Type</label>
-                                                        <select name="cardType" value={formData.cardType} onChange={handleChange} className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 font-bold text-white focus:border-ef-accent focus:outline-none appearance-none cursor-pointer">
-                                                            {['Normal', 'Legend', 'Epic', 'Featured', 'POTW', 'BigTime', 'ShowTime'].map(type => (
+                                                        <select name="cardType" value={normalizeCardType(formData.cardType)} onChange={handleChange} className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 font-bold text-white focus:border-ef-accent focus:outline-none appearance-none cursor-pointer">
+                                                            {CARD_TYPES.map(type => (
                                                                 <option key={type} value={type} className="bg-ef-dark">{type}</option>
                                                             ))}
                                                         </select>
@@ -2110,7 +2138,7 @@ const PlayerDetailsModal = ({ player, players = [], onClose, onUpdate, onSelectP
                                         { id: 0, label: 'Identity' },
                                         { id: 'progression', label: 'Progression' },
                                         { id: 1, label: 'Analytics' },
-                                        { id: 3, label: 'Builds' },
+                                        ...(!isPotw ? [{ id: 3, label: 'Builds' }] : []),
                                         { id: 4, label: 'Versions' },
                                         { id: 5, label: 'Featured Pack' }
                                     ].map((tab) => (
@@ -2289,11 +2317,13 @@ const PlayerDetailsModal = ({ player, players = [], onClose, onUpdate, onSelectP
                                                         </div>
                                                     </div>
 
-                                                    <div className="border-t border-white/5 pt-3">
+                                                    <div className={`border-t border-white/5 pt-3 ${isPotw ? 'opacity-40 pointer-events-none select-none grayscale' : ''}`}>
                                                         <div className="flex items-center justify-between mb-2.5">
-                                                            <h4 className="text-[11px] font-black uppercase tracking-widest text-white/40 font-inter">Additional Skills</h4>
+                                                            <h4 className="text-[11px] font-black uppercase tracking-widest text-white/40 font-inter">
+                                                                Additional Skills
+                                                            </h4>
                                                             <span className="text-[11px] font-black tracking-widest text-white/20 font-inter">
-                                                                {additionalSkills.filter(Boolean).length}/5
+                                                                {isPotw ? 'Locked' : `${additionalSkills.filter(Boolean).length}/5`}
                                                             </span>
                                                         </div>
                                                         <div className="flex flex-wrap gap-2">
@@ -2313,32 +2343,34 @@ const PlayerDetailsModal = ({ player, players = [], onClose, onUpdate, onSelectP
                                                                         >
                                                                             <span>{displayClean}</span>
                                                                             {isSpecial && <span className="text-red-400">⚡</span>}
-                                                                            <button
-                                                                                type="button"
-                                                                                onClick={(e) => {
-                                                                                    e.stopPropagation();
-                                                                                    const performDelete = () => {
-                                                                                        const next = [...additionalSkills];
-                                                                                        next[idx] = '';
-                                                                                        setAdditionalSkills(next);
-                                                                                        setActiveAdditionalSlot(null);
-                                                                                        addToast(displayClean, 'removed');
-                                                                                        if (player._id) onUpdate(player._id, { additionalSkills: next.filter(Boolean) }, false);
-                                                                                    };
-                                                                                    if (showConfirm) {
-                                                                                        showConfirm(
-                                                                                            'Remove Skill',
-                                                                                            `Are you sure you want to remove the skill "${displayClean}"?`,
-                                                                                            performDelete
-                                                                                        );
-                                                                                    } else {
-                                                                                        if (window.confirm(`Are you sure you want to remove the skill "${displayClean}"?`)) {
-                                                                                            performDelete();
+                                                                            {!isPotw && (
+                                                                                <button
+                                                                                    type="button"
+                                                                                    onClick={(e) => {
+                                                                                        e.stopPropagation();
+                                                                                        const performDelete = () => {
+                                                                                            const next = [...additionalSkills];
+                                                                                            next[idx] = '';
+                                                                                            setAdditionalSkills(next);
+                                                                                            setActiveAdditionalSlot(null);
+                                                                                            addToast(displayClean, 'removed');
+                                                                                            if (player._id) onUpdate(player._id, { additionalSkills: next.filter(Boolean) }, false);
+                                                                                        };
+                                                                                        if (showConfirm) {
+                                                                                            showConfirm(
+                                                                                                'Remove Skill',
+                                                                                                `Are you sure you want to remove the skill "${displayClean}"?`,
+                                                                                                performDelete
+                                                                                            );
+                                                                                        } else {
+                                                                                            if (window.confirm(`Are you sure you want to remove the skill "${displayClean}"?`)) {
+                                                                                                performDelete();
+                                                                                            }
                                                                                         }
-                                                                                    }
-                                                                                }}
-                                                                                className="text-white/20 hover:text-white text-xs leading-none ml-1.5 flex-shrink-0 active:scale-90 transition-all"
-                                                                            >✕</button>
+                                                                                    }}
+                                                                                    className="text-white/20 hover:text-white text-xs leading-none ml-1.5 flex-shrink-0 active:scale-90 transition-all"
+                                                                                >✕</button>
+                                                                            )}
                                                                         </div>
                                                                     </div>
                                                                 );
@@ -2348,21 +2380,25 @@ const PlayerDetailsModal = ({ player, players = [], onClose, onUpdate, onSelectP
                                                                 <div className="relative">
                                                                     <button
                                                                         type="button"
+                                                                        disabled={isPotw}
                                                                         onClick={() => {
+                                                                            if (isPotw) return;
                                                                             const emptyIdx = additionalSkills.findIndex(s => !s);
                                                                             if (emptyIdx !== -1) {
                                                                                 setActiveAdditionalSlot(activeAdditionalSlot === emptyIdx ? null : emptyIdx);
                                                                                 setSkillSearch('');
                                                                             }
                                                                         }}
-                                                                        className="flex items-center h-[26px] gap-1 px-[10px] bg-white/[0.03] border border-dashed border-white/20 rounded-md hover:bg-white/[0.08] hover:border-white/40 transition-all text-white/50 text-[13px] font-medium tracking-tight font-inter"
+                                                                        className={`flex items-center h-[26px] gap-1 px-[10px] bg-white/[0.03] border border-dashed border-white/20 rounded-md transition-all text-white/50 text-[13px] font-medium tracking-tight font-inter ${
+                                                                            isPotw ? 'cursor-not-allowed' : 'hover:bg-white/[0.08] hover:border-white/40 cursor-pointer'
+                                                                        }`}
                                                                     >
                                                                         <span className="text-xs font-black">+</span>
                                                                         <span>Add skill</span>
                                                                     </button>
 
                                                                     {/* In-place Popup */}
-                                                                    {activeAdditionalSlot !== null && !additionalSkills[activeAdditionalSlot] && (
+                                                                    {!isPotw && activeAdditionalSlot !== null && !additionalSkills[activeAdditionalSlot] && (
                                                                         <div ref={skillsPopupRef} className="absolute bottom-full mb-1 left-0 bg-[#18181c] border border-white/15 rounded-xl shadow-[0_-10px_40px_rgba(0,0,0,0.7)] z-[80] overflow-hidden min-w-[200px]">
                                                                             <div className="p-2 border-b border-white/5">
                                                                                 <input
@@ -2519,7 +2555,7 @@ const PlayerDetailsModal = ({ player, players = [], onClose, onUpdate, onSelectP
 
                                         {/* Page 2: Progression Tab (efHUB Style) */}
                                         <div className={`flex-1 flex flex-col transition-opacity duration-150 md:overflow-y-auto no-scrollbar ${modalPage === 'progression' ? 'opacity-100 relative' : 'opacity-0 pointer-events-none absolute inset-0'} `}>
-                                            <PlayerProgressionTab player={player} userId={userId} onOverallChange={setLiveProgressionRating} />
+                                            <PlayerProgressionTab player={player} userId={userId} onOverallChange={setLiveProgressionRating} onUpdatePlayer={onUpdate} isActive={!isEditing && modalPage === 'progression'} />
                                         </div>
 
                                         {/* Page 1: Analytics / Comparison Graph */}
@@ -2668,7 +2704,8 @@ const PlayerDetailsModal = ({ player, players = [], onClose, onUpdate, onSelectP
 
 
 
-                                        {/* Page 3: Builds / Progressions */}
+                                        {/* Page 3: Builds / Progressions (Hidden for POTW cards) */}
+                                        {!isPotw && (
                                         <div className={`flex-1 flex flex-col transition-opacity duration-150 overflow-y-auto no-scrollbar ${modalPage === 3 ? 'opacity-100 relative' : 'opacity-0 pointer-events-none absolute inset-0'} `}>
                                             {isEditingBuildInline ? (
                                                 <div className="flex-1 flex flex-col">
@@ -2848,6 +2885,7 @@ const PlayerDetailsModal = ({ player, players = [], onClose, onUpdate, onSelectP
                                                 </>
                                             )}
                                         </div>
+                                        )}
 
                                         {/* Page 4: Versions */}
                                         <div className={`flex-1 flex flex-col transition-opacity duration-150 md:overflow-y-auto no-scrollbar ${modalPage === 4 ? 'opacity-100 relative' : 'opacity-0 pointer-events-none absolute inset-0'} `}>
@@ -3689,11 +3727,13 @@ const PlayerDetailsModal = ({ player, players = [], onClose, onUpdate, onSelectP
                                 </div>
 
                                 {/* Right Column: Additional Skills */}
-                                <div className="flex flex-col gap-2 min-h-0">
+                                <div className={`flex flex-col gap-2 min-h-0 ${isPotw ? 'opacity-40 pointer-events-none select-none grayscale' : ''}`}>
                                     <div className="flex items-center gap-2 mb-1">
                                         <span className="text-[13px] font-medium tracking-tight text-blue-400 font-inter">Additional</span>
                                         <div className="h-px bg-white/10 flex-1"></div>
-                                        <span className="text-[13px] font-medium tracking-tight text-white/20 font-inter">{additionalSkills.filter(Boolean).length}/5</span>
+                                        <span className="text-[13px] font-medium tracking-tight text-white/20 font-inter">
+                                            {isPotw ? 'Locked' : `${additionalSkills.filter(Boolean).length}/5`}
+                                        </span>
                                     </div>
                                     <div className="space-y-1.5">
                                         {additionalSkills.map((addedSkill, idx) => {
@@ -3702,50 +3742,52 @@ const PlayerDetailsModal = ({ player, players = [], onClose, onUpdate, onSelectP
                                                 <div key={idx} className="relative">
                                                     {/* Slot button */}
                                                     <div
-                                                        onClick={() => { setActiveAdditionalSlot(activeAdditionalSlot === idx ? null : idx); setSkillSearch(''); }}
-                                                        className={`flex items-center gap-2 px-3 py-2.5 h-[30px] border rounded-xl cursor-pointer transition-all group ${addedSkill
-                                                            ? 'bg-blue-500/10 border-blue-500/30 hover:bg-blue-500/15'
-                                                            : 'bg-white/3 border-white/10 border-dashed hover:border-blue-400/40 hover:bg-blue-500/5'
+                                                        onClick={() => { if (!isPotw) { setActiveAdditionalSlot(activeAdditionalSlot === idx ? null : idx); setSkillSearch(''); } }}
+                                                        className={`flex items-center gap-2 px-3 py-2.5 h-[30px] border rounded-xl transition-all group ${isPotw ? 'cursor-not-allowed' : 'cursor-pointer'} ${addedSkill
+                                                            ? `bg-blue-500/10 border-blue-500/30 ${!isPotw ? 'hover:bg-blue-500/15' : ''}`
+                                                            : `bg-white/3 border-white/10 border-dashed ${!isPotw ? 'hover:border-blue-400/40 hover:bg-blue-500/5' : ''}`
                                                             }`}
                                                     >
                                                         <div className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${addedSkill ? 'bg-blue-400' : 'bg-white/15'}`} />
                                                         <span className={`text-[13px] font-medium tracking-tight flex-1 font-inter ${addedSkill ? 'text-white' : 'text-white/25 italic'
                                                             }`}>{displayClean || `Empty Slot ${idx + 1}`}</span>
                                                         {addedSkill ? (
-                                                            <button
-                                                                type="button"
-                                                                onClick={(e) => {
-                                                                    e.stopPropagation();
-                                                                    const skillClean = displayClean;
-                                                                    const performDelete = () => {
-                                                                        const next = [...additionalSkills];
-                                                                        next[idx] = '';
-                                                                        setAdditionalSkills(next);
-                                                                        setActiveAdditionalSlot(null);
-                                                                        addToast(skillClean, 'removed');
-                                                                        if (player._id) onUpdate(player._id, { additionalSkills: next.filter(Boolean) }, false);
-                                                                    };
-                                                                    if (showConfirm) {
-                                                                        showConfirm(
-                                                                            'Remove Skill',
-                                                                            `Are you sure you want to remove the skill "${skillClean}"?`,
-                                                                            performDelete
-                                                                        );
-                                                                    } else {
-                                                                        if (window.confirm(`Are you sure you want to remove the skill "${skillClean}"?`)) {
-                                                                            performDelete();
+                                                            !isPotw && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={(e) => {
+                                                                        e.stopPropagation();
+                                                                        const skillClean = displayClean;
+                                                                        const performDelete = () => {
+                                                                            const next = [...additionalSkills];
+                                                                            next[idx] = '';
+                                                                            setAdditionalSkills(next);
+                                                                            setActiveAdditionalSlot(null);
+                                                                            addToast(skillClean, 'removed');
+                                                                            if (player._id) onUpdate(player._id, { additionalSkills: next.filter(Boolean) }, false);
+                                                                        };
+                                                                        if (showConfirm) {
+                                                                            showConfirm(
+                                                                                'Remove Skill',
+                                                                                `Are you sure you want to remove the skill "${skillClean}"?`,
+                                                                                performDelete
+                                                                            );
+                                                                        } else {
+                                                                            if (window.confirm(`Are you sure you want to remove the skill "${skillClean}"?`)) {
+                                                                                performDelete();
+                                                                            }
                                                                         }
-                                                                    }
-                                                                }}
-                                                                className="text-white/20 hover:text-white text-xs leading-none flex-shrink-0 active:scale-90 transition-all"
-                                                            >✕</button>
+                                                                    }}
+                                                                    className="text-white/20 hover:text-white text-xs leading-none flex-shrink-0 active:scale-90 transition-all"
+                                                                >✕</button>
+                                                            )
                                                         ) : (
                                                             <span className="text-[13px] text-white/15 font-medium tracking-tight font-inter">+</span>
                                                         )}
                                                     </div>
 
                                                     {/* Dropdown for this slot */}
-                                                    {activeAdditionalSlot === idx && (
+                                                    {!isPotw && activeAdditionalSlot === idx && (
                                                         <div className="absolute top-full mt-1 left-0 right-0 bg-[#18181c] border border-white/15 rounded-xl shadow-[0_10px_40px_rgba(0,0,0,0.7)] z-[70] overflow-hidden">
                                                             <div className="p-2 border-b border-white/5">
                                                                 <input

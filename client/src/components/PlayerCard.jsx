@@ -1,13 +1,16 @@
 import { memo, useMemo } from 'react';
-import { STAT_OPTIONS } from '../constants';
+import { STAT_OPTIONS, normalizeCardType } from '../constants';
 
 const PlayerCard = memo(({ player, players = [], isSelectionMode, isSelected, onToggleSelect, settings, role, secondaryMatch }) => {
     const getCardColor = (type) => {
-        switch (type?.toLowerCase()) {
-            case 'legendary': return 'bg-gradient-to-br from-yellow-500 to-yellow-700 border-yellow-400';
-            case 'potw': return 'bg-gradient-to-br from-cyan-500 to-blue-700 border-cyan-400';
-            case 'featured': return 'bg-gradient-to-br from-purple-500 to-indigo-700 border-purple-400';
-            case 'standard': return 'bg-gradient-to-br from-gray-500 to-slate-700 border-gray-400';
+        switch (normalizeCardType(type)) {
+            case 'Legendary': return 'bg-gradient-to-br from-yellow-500 to-yellow-700 border-yellow-400';
+            case 'POTW': return 'bg-gradient-to-br from-cyan-500 to-blue-700 border-cyan-400';
+            case 'Highlight': return 'bg-gradient-to-br from-purple-500 to-indigo-700 border-purple-400';
+            case 'Epic': return 'bg-gradient-to-br from-emerald-500 to-green-700 border-emerald-400';
+            case 'Show Time': return 'bg-gradient-to-br from-pink-500 to-fuchsia-700 border-pink-400';
+            case 'Big Time': return 'bg-gradient-to-br from-orange-500 to-red-700 border-orange-400';
+            case 'Standard': return 'bg-gradient-to-br from-gray-500 to-slate-700 border-gray-400';
             default: return 'bg-gradient-to-br from-blue-500 to-blue-700 border-blue-400';
         }
     };

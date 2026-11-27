@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { normalizeString } from '../services/footballApi';
+import { normalizeCardType } from '../constants';
 
 const getDisplayPosition = (player, activePositions = [], includeSecondary = false) => {
     if (activePositions.length > 0 && includeSecondary && !activePositions.includes(player.position)) {
@@ -121,30 +122,42 @@ const LeaderboardCard = ({ title, players, valueKey, colorClass, suffix = '', is
 );
 
 const getCardStyles = (type) => {
-    switch (type?.toLowerCase()) {
-        case 'legendary': return {
+    switch (normalizeCardType(type)) {
+        case 'Legendary': return {
             bg: 'bg-gradient-to-b from-[#1a1608] to-[#0a0a0c] border-yellow-500/20',
             glow: 'shadow-[0_0_20px_rgba(234,179,8,0.15)]',
             accent: 'text-yellow-500',
             leak: 'from-yellow-500/10 via-transparent to-transparent'
         };
-        case 'epic': return {
+        case 'Epic': return {
             bg: 'bg-gradient-to-b from-[#081a12] to-[#0a0a0c] border-green-500/20',
             glow: 'shadow-[0_0_20px_rgba(34,197,94,0.15)]',
             accent: 'text-green-500',
             leak: 'from-green-500/10 via-transparent to-transparent'
         };
-        case 'potw': return {
+        case 'POTW': return {
             bg: 'bg-gradient-to-b from-[#081a1a] to-[#0a0a0c] border-cyan-500/20',
             glow: 'shadow-[0_0_20px_rgba(6,182,212,0.15)]',
             accent: 'text-cyan-500',
             leak: 'from-cyan-500/10 via-transparent to-transparent'
         };
-        case 'featured': return {
+        case 'Highlight': return {
             bg: 'bg-gradient-to-b from-[#14081a] to-[#0a0a0c] border-purple-500/20',
             glow: 'shadow-[0_0_20px_rgba(168,85,247,0.15)]',
             accent: 'text-purple-500',
             leak: 'from-purple-500/10 via-transparent to-transparent'
+        };
+        case 'Show Time': return {
+            bg: 'bg-gradient-to-b from-[#1a0816] to-[#0a0a0c] border-pink-500/20',
+            glow: 'shadow-[0_0_20px_rgba(236,72,153,0.15)]',
+            accent: 'text-pink-500',
+            leak: 'from-pink-500/10 via-transparent to-transparent'
+        };
+        case 'Big Time': return {
+            bg: 'bg-gradient-to-b from-[#1a0f08] to-[#0a0a0c] border-orange-500/20',
+            glow: 'shadow-[0_0_20px_rgba(249,115,22,0.15)]',
+            accent: 'text-orange-500',
+            leak: 'from-orange-500/10 via-transparent to-transparent'
         };
         default: return {
             bg: 'bg-gradient-to-b from-[#0a121a] to-[#0a0a0c] border-blue-500/20',

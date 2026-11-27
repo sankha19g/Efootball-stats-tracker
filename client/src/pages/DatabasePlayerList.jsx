@@ -3,7 +3,7 @@ import { RotateCcw, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } fro
 import { getDatabasePlayers, invalidatePlayerCache } from '../services/footballApi';
 import { deleteFromGlobalDatabase } from '../services/playerService';
 import ScrapeDataModal from '../components/ScrapeDataModal';
-import { getOffensivePlaystyle, getDefensivePlaystyle } from '../constants';
+import { CARD_TYPES, getOffensivePlaystyle, getDefensivePlaystyle } from '../constants';
 import { DualPlaystyles } from '../components/DualPlaystyles';
 
 const DatabasePlayerList = ({ onAddPlayers, onBack, settings, ownersPlayers = [], showAlert, showConfirm }) => {
@@ -132,7 +132,7 @@ const DatabasePlayerList = ({ onAddPlayers, onBack, settings, ownersPlayers = []
             offensivePlaystyle: p.offensivePlaystyle || getOffensivePlaystyle(p),
             defensivePlaystyle: p.defensivePlaystyle || getDefensivePlaystyle(p),
             playstyle: p.playstyle || p.offensivePlaystyle || 'None',
-            cardType: p.card_type || 'Normal',
+            cardType: p.card_type || p.cardType || 'Standard',
             pesdb_id: p.id,
             playerId: p.id,
             rating: p.rating || 90,
@@ -193,7 +193,7 @@ const DatabasePlayerList = ({ onAddPlayers, onBack, settings, ownersPlayers = []
     };
 
     const positions = ['All', 'CF', 'SS', 'LWF', 'RWF', 'LMF', 'RMF', 'AMF', 'CMF', 'DMF', 'LB', 'RB', 'CB', 'GK'];
-    const cardTypes = ['All', 'POTW', 'Legendary', 'Epic', 'Featured', 'Highlight', 'Show Time', 'Normal'];
+    const cardTypes = ['All', ...CARD_TYPES];
 
     return (
         <div className="fixed inset-0 z-[120] bg-[#0a0f16] flex flex-col text-white animate-fade-in">

@@ -92,14 +92,43 @@ function extractFeaturedFromUrl(url) {
     return '';
 }
 
+const SCRAPE_HEADERS = {
+    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+    'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8',
+    'Accept-Language': 'en-US,en;q=0.9'
+};
+
+/**
+ * Fetches an HTML page with automatic retry/backoff on HTTP 429 or transient 5xx.
+ */
+async function fetchWithRetry(url, { timeout = 25000, maxRedirects = 5, maxRetries = 3 } = {}) {
+    for (let attempt = 1; attempt <= maxRetries + 1; attempt++) {
+        try {
+            return await axios.get(url, {
+                headers: SCRAPE_HEADERS,
+                timeout,
+                maxRedirects
+            });
+        } catch (err) {
+            const status = err.response?.status;
+            const retryable = status === 429 || status === 503 || status === 502;
+            if (retryable && attempt <= maxRetries) {
+                const retryAfterSec = parseInt(err.response?.headers?.['retry-after'], 10);
+                const delayMs = !isNaN(retryAfterSec) && retryAfterSec > 0
+                    ? retryAfterSec * 1000
+                    : 2000 * attempt;
+                console.warn(`[Scraper] HTTP ${status} on ${url}. Retrying in ${delayMs}ms (attempt ${attempt}/${maxRetries})...`);
+                await new Promise(r => setTimeout(r, delayMs));
+                continue;
+            }
+            throw err;
+        }
+    }
+}
+
 async function scrapeSinglePlayer(url, packMeta = null) {
     console.log('[Scraper] Fetching Single Player URL:', url);
-    const { data, request } = await axios.get(url, {
-        headers: {
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-            'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8',
-            'Accept-Language': 'en-US,en;q=0.9'
-        },
+    const { data, request } = await fetchWithRetry(url, {
         timeout: 25000,
         maxRedirects: 5
     });
@@ -466,6 +495,112 @@ async function scrapeSinglePlayer(url, packMeta = null) {
     return player;
 }
 
+/**
+ * Scrapes a list of PESDB player URLs in rate-limit-safe batches (BATCH_SIZE = 2).
+ */
+async function scrapePlayersInBatches(playerUrls, packMeta = null) {
+    const scrapedPlayers = [];
+    const BATCH_SIZE = 2;
+    const BATCH_DELAY_MS = 1200;
+
+    for (let i = 0; i < playerUrls.length; i += BATCH_SIZE) {
+        if (i > 0) {
+            await new Promise(r => setTimeout(r, BATCH_DELAY_MS));
+        }
+        const batch = playerUrls.slice(i, i + BATCH_SIZE);
+        const results = await Promise.all(batch.map(async pUrl => {
+            try {
+                return await scrapeSinglePlayer(pUrl, packMeta);
+            } catch (err) {
+                console.error(`[Scraper] Error scraping ${pUrl}:`, err.message);
+                return null;
+            }
+        }));
+        results.filter(Boolean).forEach(p => scrapedPlayers.push(p));
+    }
+
+    return scrapedPlayers;
+}
+
+/**
+ * Extracts a formatted pack date (e.g. "26 Nov '26") from a pack title or URL slug.
+ */
+function extractPackDateFromText(text) {
+    if (!text) return '';
+    const match = text.match(/(\d{1,2})\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s*'?(\d{2})/i);
+    if (match) {
+        const day = parseInt(match[1], 10);
+        const mon = match[2].charAt(0).toUpperCase() + match[2].slice(1, 3).toLowerCase();
+        const yr = match[3].padStart(2, '0');
+        return `${day} ${mon} '${yr}`;
+    }
+    return '';
+}
+
+/**
+ * Scrapes an eFHUB player or pack URL using the Smart Hybrid Bridge:
+ * - Player URL -> resolves directly via PESDB ?id=<id>
+ * - Pack URL -> extracts pack metadata + {id, slug} pairs from eFHUB SSR HTML,
+ *   then scrapes canonical PESDB player URLs in safe batches.
+ */
+async function scrapeEfhub(url) {
+    console.log('[Scraper] Processing eFHUB URL:', url);
+    const parsed = new URL(url);
+    const pathname = parsed.pathname;
+
+    // 1. Single Player URL (/players/<id> or /<lang>/players/<slug>-<id>)
+    if (pathname.includes('/players/')) {
+        const idMatch = pathname.match(/\/players\/(?:.*-)?(\d{5,})(?:\/|$)/) || url.match(/(?:id=|\/)(\d{5,})/);
+        if (!idMatch) {
+            throw new Error('Could not extract player ID from eFHUB URL: ' + url);
+        }
+        const playerId = idMatch[1];
+        const pesdbUrl = `https://pesdb.net/efootball/?id=${playerId}`;
+        console.log(`[Scraper] Resolved eFHUB player ${playerId} -> ${pesdbUrl}`);
+        const player = await scrapeSinglePlayer(pesdbUrl);
+        return [player];
+    }
+
+    // 2. Pack URL (/packs/<slug> or /<lang>/packs/<slug>)
+    if (pathname.includes('/packs/')) {
+        console.log('[Scraper] Fetching eFHUB Pack URL:', url);
+        const { data: pkHtml } = await fetchWithRetry(url, { timeout: 20000 });
+        const $pk = cheerio.load(pkHtml);
+        const packName = $pk('h1').first().text().trim() || 'Featured Pack';
+        const packDate = extractPackDateFromText(packName) || extractPackDateFromText(pathname.replace(/-/g, ' '));
+
+        // Extract { id, slug } pairs from Next.js RSC payload so PESDB hits canonical URLs (1 HTTP hop, no redirect)
+        const unescapedHtml = String(pkHtml).replace(/\\"/g, '"');
+        const entriesById = new Map();
+        const rscRe = /"id":"(\d{5,})"[^}]*?"slug":"([a-z0-9-]+)"/g;
+        let match;
+        while ((match = rscRe.exec(unescapedHtml)) !== null) {
+            if (!entriesById.has(match[1])) {
+                entriesById.set(match[1], match[2]);
+            }
+        }
+
+        // Fallback: collect any /players/<id> links in DOM/HTML that didn't match the RSC pattern
+        const rawIdRe = /\/players\/(\d{5,})/g;
+        while ((match = rawIdRe.exec(String(pkHtml))) !== null) {
+            if (!entriesById.has(match[1])) {
+                entriesById.set(match[1], '');
+            }
+        }
+
+        const pesdbUrls = Array.from(entriesById.entries()).map(([id, slug]) =>
+            slug ? `https://pesdb.net/efootball/players/${slug}-${id}` : `https://pesdb.net/efootball/?id=${id}`
+        );
+
+        console.log(`[Scraper] Extracted ${pesdbUrls.length} players from eFHUB pack "${packName}". Scraping via PESDB...`);
+        if (pesdbUrls.length === 0) return [];
+
+        return await scrapePlayersInBatches(pesdbUrls, { name: packName, date: packDate });
+    }
+
+    throw new Error('Unsupported eFHUB URL format. Please provide an eFHUB player (/players/...) or pack (/packs/...) link.');
+}
+
 async function scrapePesdb(url) {
     console.log('[Scraper] Processing URL:', url);
 
@@ -478,12 +613,7 @@ async function scrapePesdb(url) {
     // 2. New Pack URL (/efootball/packs/...)
     if (url.includes('/packs/')) {
         console.log('[Scraper] Fetching Pack URL:', url);
-        const { data: pkData } = await axios.get(url, {
-            headers: {
-                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-            },
-            timeout: 15000
-        });
+        const { data: pkData } = await fetchWithRetry(url, { timeout: 15000 });
         const $pk = cheerio.load(pkData);
         const packName = $pk('h1').first().text().trim() || 'Featured Pack';
         const packDate = $pk('time').first().text().trim() || '';
@@ -500,36 +630,12 @@ async function scrapePesdb(url) {
         });
 
         console.log(`[Scraper] Found ${playerUrls.length} players in pack "${packName}". Scraping each...`);
-
-        const scrapedPackPlayers = [];
-        const BATCH_SIZE = 4;
-        for (let i = 0; i < playerUrls.length; i += BATCH_SIZE) {
-            if (i > 0) {
-                await new Promise(r => setTimeout(r, 1200));
-            }
-            const batch = playerUrls.slice(i, i + BATCH_SIZE);
-            const results = await Promise.all(batch.map(async pUrl => {
-                try {
-                    return await scrapeSinglePlayer(pUrl, { name: packName, date: packDate });
-                } catch (err) {
-                    console.error(`[Scraper] Error scraping ${pUrl}:`, err.message);
-                    return null;
-                }
-            }));
-            results.filter(Boolean).forEach(p => scrapedPackPlayers.push(p));
-        }
-
-        return scrapedPackPlayers;
+        return await scrapePlayersInBatches(playerUrls, { name: packName, date: packDate });
     }
 
     // 3. Legacy list page / table.players
     console.log('[Scraper] Fetching Legacy List URL:', url);
-    const { data } = await axios.get(url, {
-        headers: {
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-        },
-        timeout: 15000
-    });
+    const { data } = await fetchWithRetry(url, { timeout: 15000 });
 
     const $ = cheerio.load(data);
     const playerLinks = [];
@@ -545,18 +651,7 @@ async function scrapePesdb(url) {
 
     if (playerLinks.length > 0) {
         console.log(`[Scraper] Detected ${playerLinks.length} modern player cards. Scraping detail pages...`);
-        const scrapedPlayers = [];
-        const BATCH_SIZE = 4;
-        for (let i = 0; i < playerLinks.length; i += BATCH_SIZE) {
-            if (i > 0) await new Promise(r => setTimeout(r, 1200));
-            const batch = playerLinks.slice(i, i + BATCH_SIZE);
-            const res = await Promise.all(batch.map(u => scrapeSinglePlayer(u).catch(e => {
-                console.error(`Error scraping ${u}:`, e.message);
-                return null;
-            })));
-            res.filter(Boolean).forEach(p => scrapedPlayers.push(p));
-        }
-        return scrapedPlayers;
+        return await scrapePlayersInBatches(playerLinks);
     }
 
     // Fallback: table.players
@@ -650,9 +745,9 @@ async function scrapePesdb(url) {
 
     console.log(`[Scraper] Found ${scrapedPlayers.length} table players. Fetching details using base: ${baseUrl}`);
 
-    const BATCH_SIZE = 5;
+    const BATCH_SIZE = 2;
     for (let i = 0; i < scrapedPlayers.length; i += BATCH_SIZE) {
-        if (i > 0) await new Promise(r => setTimeout(r, 1500));
+        if (i > 0) await new Promise(r => setTimeout(r, 1200));
         const batch = scrapedPlayers.slice(i, i + BATCH_SIZE);
         await Promise.all(batch.map(async (player) => {
             try {
@@ -668,40 +763,61 @@ async function scrapePesdb(url) {
     return scrapedPlayers;
 }
 
+function normalizeAndClassifyUrl(rawUrl) {
+    let candidate = String(rawUrl || '').trim();
+    if (!candidate) return null;
+    if (!/^https?:\/\//i.test(candidate)) {
+        candidate = 'https://' + candidate;
+    }
+    try {
+        const parsed = new URL(candidate);
+        const host = parsed.hostname.toLowerCase();
+        if (host === 'pesdb.net' || host.endsWith('.pesdb.net')) {
+            return { url: parsed.toString(), source: 'pesdb' };
+        }
+        if (host === 'efhub.com' || host.endsWith('.efhub.com')) {
+            return { url: parsed.toString(), source: 'efhub' };
+        }
+    } catch (_) {}
+    return null;
+}
+
 router.post('/', async (req, res) => {
     try {
         const { url, urls, saveToLocal = false } = req.body;
         console.log('[Scraper] Received request with body keys:', Object.keys(req.body || {}), 'saveToLocal:', saveToLocal);
 
         let inputUrls = urls || url || [];
-        let targetUrls = [];
+        let rawTargetUrls = [];
 
         if (Array.isArray(inputUrls)) {
-            targetUrls = [...inputUrls];
+            rawTargetUrls = [...inputUrls];
         } else if (typeof inputUrls === 'string') {
-            targetUrls = inputUrls.split(/[\n,]/).map(u => u.trim()).filter(u => u);
+            rawTargetUrls = inputUrls.split(/[\n,]/).map(u => u.trim()).filter(u => u);
         } else if (inputUrls) {
-            targetUrls = [String(inputUrls)];
+            rawTargetUrls = [String(inputUrls)];
         }
 
-        if (!Array.isArray(targetUrls)) {
-            targetUrls = [];
+        if (!Array.isArray(rawTargetUrls)) {
+            rawTargetUrls = [];
         }
 
-        targetUrls = targetUrls.map(u => String(u).trim()).filter(u => u && u.includes('pesdb.net'));
+        const targetEntries = rawTargetUrls.map(normalizeAndClassifyUrl).filter(Boolean);
 
-        if (targetUrls.length === 0) {
-            return res.status(400).json({ error: 'Please provide at least one valid PESDB URL.' });
+        if (targetEntries.length === 0) {
+            return res.status(400).json({ error: 'Please provide at least one valid PESDB or eFHUB URL.' });
         }
 
         let allScrapedPlayers = [];
 
-        for (const u of targetUrls) {
+        for (const entry of targetEntries) {
             try {
-                const playersFromUrl = await scrapePesdb(u);
+                const playersFromUrl = entry.source === 'efhub'
+                    ? await scrapeEfhub(entry.url)
+                    : await scrapePesdb(entry.url);
                 allScrapedPlayers = [...allScrapedPlayers, ...playersFromUrl];
             } catch (err) {
-                console.error(`[Scraper] Error scraping ${u}:`, err.message);
+                console.error(`[Scraper] Error scraping ${entry.url}:`, err.message);
             }
         }
 

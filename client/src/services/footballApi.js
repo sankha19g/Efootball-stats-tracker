@@ -1,5 +1,6 @@
 import { searchGlobalFirestore, getRecentGlobalPlayers } from './playerService';
 import API_URL from '../config/api';
+import { matchesCardTypeFilter } from '../constants';
 
 // Client-side search implementation (No backend server required)
 // This service loads the large player database ONLY when needed.
@@ -143,7 +144,7 @@ export const searchPlayers = async (name, filters = {}) => {
             results = results.filter(p => p.position === position);
         }
         if (cardType && cardType !== 'All') {
-            results = results.filter(p => (p.card_type || p.cardType) === cardType);
+            results = results.filter(p => matchesCardTypeFilter(p, cardType));
         }
         if (league && league !== 'All') {
             results = results.filter(p => p.league === league);
@@ -208,7 +209,7 @@ export const getDatabasePlayers = async (params = {}) => {
             results = results.filter(p => p.position === position);
         }
         if (cardType && cardType !== 'All') {
-            results = results.filter(p => (p.card_type || p.cardType) === cardType);
+            results = results.filter(p => matchesCardTypeFilter(p, cardType));
         }
         if (league && league !== 'All') {
             results = results.filter(p => p.league === league);

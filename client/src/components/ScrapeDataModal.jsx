@@ -323,12 +323,12 @@ const ScrapeDataModal = ({ isOpen, onClose, onScrapeSuccess }) => {
 
                 {!scrapedPlayers ? (
                     <>
-                        <h2 className="text-xl font-black uppercase text-ef-accent tracking-wider mb-2">Scrape PESDB Data</h2>
+                        <h2 className="text-xl font-black uppercase text-ef-accent tracking-wider mb-2">Scrape PESDB / eFHUB Data</h2>
                         <p className="text-xs text-white/50 mb-6">
-                            Paste one or more PESDB links (each on a new line) to import players in bulk.
+                            Paste one or more PESDB or eFHUB player/pack links (each on a new line) to import players in bulk.
                         </p>
                         <textarea
-                            placeholder={`https://pesdb.net/pes2022/?featured=1\nhttps://pesdb.net/pes2022/?epic=2`}
+                            placeholder={`https://efhub.com/packs/potw-26-nov-26\nhttps://efhub.com/players/52905675714208\nhttps://pesdb.net/efootball/packs/worldwide-26-nov-26-2026-11-26`}
                             className="w-full bg-black/40 border border-white/10 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-ef-accent/50 text-white placeholder:text-white/20 font-mono resize-none h-48 leading-relaxed"
                             value={url}
                             onChange={e => setUrl(e.target.value)}

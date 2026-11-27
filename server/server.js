@@ -110,7 +110,24 @@ app.get('/api/search/players', (req, res) => {
         );
     }
     if (position && position !== 'All') results = results.filter(p => p.position === position);
-    if (cardType && cardType !== 'All') results = results.filter(p => (p.card_type || p.cardType) === cardType);
+    if (cardType && cardType !== 'All') {
+        const aliasMap = {
+            normal: 'standard', standard: 'standard', base: 'standard',
+            featured: 'highlight', highlight: 'highlight', highlights: 'highlight',
+            legend: 'legendary', legendary: 'legendary',
+            epic: 'epic',
+            potw: 'potw', trending: 'potw', trendstars: 'potw',
+            bigtime: 'big time', 'big time': 'big time',
+            showtime: 'show time', 'show time': 'show time',
+        };
+        const norm = (val) => {
+            const spaced = String(val || '').trim().toLowerCase().replace(/[\s_-]+/g, ' ').trim();
+            const compact = spaced.replace(/\s+/g, '');
+            return aliasMap[spaced] || aliasMap[compact] || spaced;
+        };
+        const target = norm(cardType);
+        results = results.filter(p => norm(p.card_type || p.cardType || 'Standard') === target);
+    }
     if (league && league !== 'All') results = results.filter(p => p.league === league);
     if (club && club !== 'All') results = results.filter(p => (p.club_original || p.club)?.toLowerCase().includes(club.toLowerCase()));
     if (nationality && nationality !== 'All') results = results.filter(p => p.nationality?.toLowerCase().includes(nationality.toLowerCase()));

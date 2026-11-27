@@ -51,8 +51,54 @@ export const POSITIONS = [
 ];
 
 export const CARD_TYPES = [
-    'Normal', 'POTW', 'Featured', 'Legendary', 'Epic', 'Big Time', 'Show Time', 'Highlights', 'Trendstars'
+    'Standard', 'Highlight', 'POTW', 'Epic', 'Show Time', 'Big Time', 'Legendary'
 ];
+
+const CARD_TYPE_ALIASES = {
+    normal: 'Standard',
+    standard: 'Standard',
+    base: 'Standard',
+    featured: 'Highlight',
+    highlight: 'Highlight',
+    highlights: 'Highlight',
+    legend: 'Legendary',
+    legendary: 'Legendary',
+    epic: 'Epic',
+    potw: 'POTW',
+    trending: 'POTW',
+    trendstars: 'POTW',
+    bigtime: 'Big Time',
+    'big time': 'Big Time',
+    showtime: 'Show Time',
+    'show time': 'Show Time',
+};
+
+export const normalizeCardType = (rawType) => {
+    const raw = String(rawType || '').trim();
+    if (!raw) return 'Standard';
+    const spaced = raw.toLowerCase().replace(/[\s_-]+/g, ' ').trim();
+    const compact = spaced.replace(/\s+/g, '');
+    return CARD_TYPE_ALIASES[spaced] || CARD_TYPE_ALIASES[compact] || raw;
+};
+
+export const getPlayerCardType = (player) => {
+    return normalizeCardType(player?.cardType || player?.card_type);
+};
+
+export const hasMissingCardType = (player) => {
+    const raw = String(player?.cardType ?? player?.card_type ?? '').trim().toLowerCase();
+    return !raw || raw === 'none' || raw === 'undefined' || raw === 'null';
+};
+
+export const matchesCardTypeFilter = (player, selectedFilter) => {
+    if (!selectedFilter || selectedFilter === 'all' || selectedFilter === 'All') return true;
+    const playerType = getPlayerCardType(player);
+    if (Array.isArray(selectedFilter)) {
+        if (selectedFilter.length === 0) return true;
+        return selectedFilter.some(f => normalizeCardType(f) === playerType);
+    }
+    return normalizeCardType(selectedFilter) === playerType;
+};
 
 export const SPECIAL_SKILLS = [
     "Blitz Curler", "Long-Reach Tackle", "Acceleration Burst", "Phenomenal Pass", "Momentum Dribbling",

@@ -1,5 +1,6 @@
 import { useState, useMemo, useEffect } from 'react';
-import { PLAYSTYLES, PLAYER_SKILLS, SPECIAL_SKILLS, getOffensivePlaystyle, getDefensivePlaystyle, normalizeSkillName, getCanonicalSkillName, isSpecialSkill, dedupeSkills } from '../constants';
+import { PLAYSTYLES, PLAYER_SKILLS, SPECIAL_SKILLS, CARD_TYPES, getOffensivePlaystyle, getDefensivePlaystyle, normalizeSkillName, getCanonicalSkillName, isSpecialSkill, dedupeSkills, matchesCardTypeFilter, hasMissingCardType } from '../constants';
+import { isNonPotwLevelCapOne } from '../utils/progression';
 import { FileDown, FileUp, SlidersHorizontal } from 'lucide-react';
 import { DualPlaystyles } from '../components/DualPlaystyles';
 
@@ -276,7 +277,7 @@ const MySquadDB = ({ players, onBack, onImport, onPlayerClick, isSidebarOpen }) 
         }
 
         if (filters.cardType !== 'all') {
-            result = result.filter(p => p.cardType === filters.cardType);
+            result = result.filter(p => matchesCardTypeFilter(p, filters.cardType));
         }
 
         if (filters.inactive) {
@@ -340,7 +341,7 @@ const MySquadDB = ({ players, onBack, onImport, onPlayerClick, isSidebarOpen }) 
                     case 'Missing Picture': return !p.image;
                     case 'Missing Player ID': return !p.playerId && !p.pesdb_id;
                     case 'Missing Playstyle': return !p.playstyle || p.playstyle === 'None';
-                    case 'Missing Card Type': return !p.cardType || p.cardType === 'Normal';
+                    case 'Missing Card Type': return hasMissingCardType(p);
                     case 'Missing Club': return !p.club;
                     case 'Missing League': return !p.league;
                     case 'Missing Club Badge': return !p.logos?.club && !p.club_badge_url;
@@ -359,6 +360,7 @@ const MySquadDB = ({ players, onBack, onImport, onPlayerClick, isSidebarOpen }) 
                     case 'Country Name = Club Name': {
                         return p.nationality && p.club && p.nationality.trim().toLowerCase() === p.club.trim().toLowerCase();
                     }
+                    case 'Player Level Cap 1': return isNonPotwLevelCapOne(p);
                     default: return true;
                 }
             });
@@ -584,7 +586,7 @@ const MySquadDB = ({ players, onBack, onImport, onPlayerClick, isSidebarOpen }) 
                                             onChange={(e) => setFilters(prev => ({ ...prev, cardType: e.target.value }))}
                                             className="w-full bg-white/5 border border-white/10 rounded-xl p-3 text-xs font-bold text-white outline-none focus:border-ef-accent/50 transition-all cursor-pointer"
                                         >
-                                            {['all', 'Normal', 'Legend', 'Epic', 'Featured', 'POTW', 'BigTime', 'ShowTime'].map(type => (
+                                            {['all', ...CARD_TYPES].map(type => (
                                                 <option key={type} value={type} className="bg-[#121216]">{type === 'all' ? 'All Card Types' : type}</option>
                                             ))}
                                         </select>
@@ -722,7 +724,7 @@ const MySquadDB = ({ players, onBack, onImport, onPlayerClick, isSidebarOpen }) 
                                                 'Missing Club', 'Missing League', 'Missing Club Badge', 'Missing Country Badge',
                                                 'Missing Age', 'Missing Height', 'Missing Tags', 'Missing Foot',
                                                 'No Skills Found', 'No Additional Skills', 'Incomplete Additional Skills',
-                                                'Missing Special Skills', 'Country Name = Club Name'
+                                                'Missing Special Skills', 'Country Name = Club Name', 'Player Level Cap 1'
                                             ].map(opt => (
                                                 <option key={opt} value={opt} className="bg-[#121216]">{opt}</option>
                                             ))}
@@ -1079,7 +1081,7 @@ const MySquadDB = ({ players, onBack, onImport, onPlayerClick, isSidebarOpen }) 
                                         {visibleCols.card && (
                                             <td className={`px-4 ${conciseMode ? 'py-0.5' : 'py-3'} whitespace-nowrap hidden sm:table-cell`}>
                                                 <span className="text-[9px] font-black uppercase opacity-20 tracking-widest bg-white/5 px-2 py-1 rounded">
-                                                    {player.cardType || 'Normal'}
+                                                    {player.cardType || player.card_type || 'Standard'}
                                                 </span>
                                             </td>
                                         )}

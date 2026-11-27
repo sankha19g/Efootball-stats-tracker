@@ -20,7 +20,8 @@ import {
 import { getApps, addApp, deleteApp } from './services/miscService';
 import { getSquads, saveSquad, deleteSquad } from './services/squadService';
 import { searchTeams, searchLeagues, normalizeString } from './services/footballApi';
-import { PLAYSTYLES, ALL_SKILLS, PLAYER_SKILLS, SPECIAL_SKILLS, normalizeSkillName, isSpecialSkill } from './constants';
+import { PLAYSTYLES, ALL_SKILLS, PLAYER_SKILLS, SPECIAL_SKILLS, CARD_TYPES, normalizeSkillName, isSpecialSkill, matchesCardTypeFilter, hasMissingCardType } from './constants';
+import { isNonPotwLevelCapOne } from './utils/progression';
 
 // Lazy Load Heavy Components
 const Leaderboard = lazy(() => import('./pages/Leaderboard'));
@@ -1462,7 +1463,7 @@ function App() {
       }
     }
     if (filterTypes.length > 0) {
-      result = result.filter(p => filterTypes.includes(p.cardType));
+      result = result.filter(p => matchesCardTypeFilter(p, filterTypes));
     }
     if (filterInactive) {
       result = result.filter(p => (p.matches || 0) === 0);
@@ -1548,7 +1549,7 @@ function App() {
       } else if (filterMissing === 'Missing Playstyle') {
         result = result.filter(p => !p.playstyle || p.playstyle === 'None');
       } else if (filterMissing === 'Missing Card Type') {
-        result = result.filter(p => !p.cardType || p.cardType === 'Normal');
+        result = result.filter(p => hasMissingCardType(p));
       } else if (filterMissing === 'Missing Featured Pack') {
         result = result.filter(p => !p['Featured Players'] || p['Featured Players'].trim() === '' || p['Featured Players'].trim() === '-' || p['Featured Players'].trim().toLowerCase() === 'standard');
       } else if (filterMissing === 'Missing Club') {
@@ -1590,6 +1591,8 @@ function App() {
         });
       } else if (filterMissing === 'Country Name = Club Name') {
         result = result.filter(p => p.nationality && p.club && p.nationality.trim().toLowerCase() === p.club.trim().toLowerCase());
+      } else if (filterMissing === 'Player Level Cap 1') {
+        result = result.filter(p => isNonPotwLevelCapOne(p));
       }
     }
 
@@ -2321,7 +2324,7 @@ function App() {
                           className="w-full bg-black/40 border border-white/10 rounded-xl px-4 py-3 text-sm font-bold text-white outline-none focus:border-ef-blue/40 transition-all"
                         >
                           <option value="" className="text-black italic">-- Keep Original --</option>
-                          {['Normal', 'Legend', 'Epic', 'Featured', 'POTW', 'BigTime', 'ShowTime'].map(type => (
+                          {CARD_TYPES.map(type => (
                             <option key={type} value={type} className="text-black">{type}</option>
                           ))}
                         </select>
@@ -2751,14 +2754,14 @@ function App() {
                               </button>
                               <button
                                 type="button"
-                                onClick={() => setFilterTypes(['Normal', 'Legend', 'Epic', 'Featured', 'POTW', 'BigTime', 'ShowTime'])}
+                                onClick={() => setFilterTypes([...CARD_TYPES])}
                                 className="text-[9px] font-black uppercase tracking-wider text-ef-accent hover:text-white transition-colors"
                               >
                                 Select All
                               </button>
                             </div>
                             <div className="space-y-0.5">
-                              {['Normal', 'Legend', 'Epic', 'Featured', 'POTW', 'BigTime', 'ShowTime'].map(type => {
+                              {CARD_TYPES.map(type => {
                                 const isSelected = filterTypes.includes(type);
                                 return (
                                   <button
@@ -3073,6 +3076,7 @@ function App() {
                         <option value="Incomplete Additional Skills" className="text-black">Incomplete Additional Skills (1–4/5)</option>
                         <option value="Missing Special Skills" className="text-black">Missing Special Skills</option>
                         <option value="Country Name = Club Name" className="text-black">Country Name = Club Name</option>
+                        <option value="Player Level Cap 1" className="text-black">Player Level Cap 1</option>
                       </select>
                     </div>
                   </div>
@@ -3459,14 +3463,14 @@ function App() {
                                   </button>
                                   <button
                                     type="button"
-                                    onClick={() => setLbFilters(prev => ({ ...prev, cardTypes: ['Normal', 'Legend', 'Epic', 'Featured', 'POTW', 'BigTime', 'ShowTime'] }))}
+                                    onClick={() => setLbFilters(prev => ({ ...prev, cardTypes: [...CARD_TYPES] }))}
                                     className="text-[9px] font-black uppercase tracking-wider text-ef-accent hover:text-white transition-colors"
                                   >
                                     Select All
                                   </button>
                                 </div>
                                 <div className="space-y-0.5">
-                                  {['Normal', 'Legend', 'Epic', 'Featured', 'POTW', 'BigTime', 'ShowTime'].map(type => {
+                                  {CARD_TYPES.map(type => {
                                     const isSelected = lbFilters.cardTypes.includes(type);
                                     return (
                                       <button
@@ -3736,7 +3740,7 @@ function App() {
                             ? ((p.skills && p.skills.some(s => isSpecialSkill(s))) || (p.additionalSkills && p.additionalSkills.some(s => isSpecialSkill(s))))
                             : ((p.skills && p.skills.some(s => normalizeSkillName(s) === normalizeSkillName(lbFilters.skill))) || 
                                (p.additionalSkills && p.additionalSkills.some(s => normalizeSkillName(s) === normalizeSkillName(lbFilters.skill)))));
-                        const matchesType = lbFilters.cardTypes.length === 0 || lbFilters.cardTypes.includes(p.cardType);
+                        const matchesType = lbFilters.cardTypes.length === 0 || matchesCardTypeFilter(p, lbFilters.cardTypes);
                         const matchesStyle = lbFilters.playstyles.length === 0 || lbFilters.playstyles.includes(p.playstyle);
                         const targetMinGames = lbFilters.isCustomMinGames ? (parseInt(lbFilters.customMinGamesVal, 10) || 0) : lbFilters.minGames;
                         const matchesMinGames = (p.matches || 0) >= targetMinGames;
@@ -3796,6 +3800,7 @@ function App() {
                     settings={settings}
                     initialSelectedIds={compareIds}
                     onIdsChange={setCompareIds}
+                    userId={user?.uid}
                   />
                 )}
 

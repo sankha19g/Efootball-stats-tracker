@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { getPlayerCardType } from '../constants';
 
 const ProfileStatsModal = ({ players, onClose, isFullPage }) => {
     const [activeTab, setActiveTab] = useState('cardType');
@@ -49,7 +50,7 @@ const ProfileStatsModal = ({ players, onClose, isFullPage }) => {
         const playstyles = {};
 
         filteredPlayers.forEach(p => {
-            const type = p.cardType || 'Normal';
+            const type = getPlayerCardType(p);
             cardTypes[type] = (cardTypes[type] || 0) + 1;
 
             const pos = p.position || 'Unknown';

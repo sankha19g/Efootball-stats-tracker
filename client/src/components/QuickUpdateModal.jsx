@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect, useRef } from 'react';
-import { PLAYSTYLES, PLAYER_SKILLS, SPECIAL_SKILLS, normalizeSkillName, getCanonicalSkillName, isSpecialSkill, cleanPlayerSkills } from '../constants';
+import { PLAYSTYLES, PLAYER_SKILLS, SPECIAL_SKILLS, CARD_TYPES, normalizeSkillName, getCanonicalSkillName, isSpecialSkill, cleanPlayerSkills, normalizeCardType, matchesCardTypeFilter } from '../constants';
 import { ChartSpline, Image, Calendar, Cake, ImageUp, Star, Pencil, Search, ArrowUpDown, SlidersHorizontal, Sparkles } from 'lucide-react';
 
 const PlayerThumbnail = ({ player, settings }) => {
@@ -99,12 +99,16 @@ const QuickStatsView = ({ players, onUpdate, onClose, user, activeSquad, isSideb
     }, [isSearchOpen, isSortOpen, isFilterOpen]);
 
     const categories = useMemo(() => {
+        const extraCardTypes = [...new Set(players.map(p => {
+            const raw = p.cardType || p.card_type;
+            return raw ? normalizeCardType(raw) : null;
+        }))].filter(ct => ct && !CARD_TYPES.includes(ct)).sort();
         return {
             positions: [...new Set(players.map(p => p.position))].filter(Boolean).sort(),
             clubs: [...new Set(players.map(p => p.club))].filter(Boolean).sort(),
             leagues: [...new Set(players.map(p => p.league))].filter(Boolean).sort(),
             nationalities: [...new Set(players.map(p => p.nationality))].filter(Boolean).sort(),
-            cardTypes: [...new Set(players.map(p => p.cardType))].filter(Boolean).sort(),
+            cardTypes: [...CARD_TYPES, ...extraCardTypes],
         };
     }, [players]);
 
@@ -145,7 +149,7 @@ const QuickStatsView = ({ players, onUpdate, onClose, user, activeSquad, isSideb
         if (activeFilters.club) result = result.filter(p => p.club === activeFilters.club);
         if (activeFilters.league) result = result.filter(p => p.league === activeFilters.league);
         if (activeFilters.nationality) result = result.filter(p => p.nationality === activeFilters.nationality);
-        if (activeFilters.cardType) result = result.filter(p => p.cardType === activeFilters.cardType);
+        if (activeFilters.cardType) result = result.filter(p => matchesCardTypeFilter(p, activeFilters.cardType));
         if (activeFilters.playstyle) result = result.filter(p => p.playstyle === activeFilters.playstyle);
 
         result.sort((a, b) => {
